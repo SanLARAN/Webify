@@ -22,7 +22,7 @@ fn webview_http_status() -> Result<()> {
                 let (status, html) = if request.starts_with("GET /ok ") {
                     (
                         "200 OK",
-                        "<html><img src='/bad.png'><iframe src='/badframe'></iframe></html>",
+                        "<html><video muted></video><img src='/bad.png'><iframe src='/badframe'></iframe></html>",
                     )
                 } else {
                     ("404 Not Found", "<html><title>missing</title>oops</html>")
@@ -56,16 +56,11 @@ fn webview_http_status() -> Result<()> {
             bypass: "",
         },
     )?;
-    use tao::platform::windows::WindowExtWindows;
-    use wry::WebViewExtWindows;
-    let mini = WindowBuilder::new().with_visible(false).build(&events)?;
-    view.reparent(mini.hwnd())?;
-    view.set_bounds(bounds(&mini, 0, 0))?;
-    view.reparent(window.hwnd())?;
     view.set_visible(true)?;
     studio::blocker(&view, std::rc::Rc::new(std::cell::Cell::new(true)))?;
     let proxy = events.create_proxy();
     let mut captured = false;
+    let mut pip = false;
     let mut ipc_ok = false;
     let _card = studio::make_card(
         &window,
@@ -74,7 +69,7 @@ fn webview_http_status() -> Result<()> {
         r#"window.paint(["example","direct","",false,{"seq":5,"id":1,"volume":40}]);document.getElementById('mute').click()"#,
     )?;
 
-    let deadline = Instant::now() + Duration::from_secs(9);
+    let deadline = Instant::now() + Duration::from_secs(16);
     let mut missing = Vec::new();
     let mut loaded = Vec::new();
     events.run_return(|event, _, flow| {
@@ -87,11 +82,32 @@ fn webview_http_status() -> Result<()> {
             if v["event"] == "mix" && v["value"] == 0 && v["id"] == 1 {
                 ipc_ok = true
             }
+            if v["event"] == "title" && text(&v, "title").starts_with("media:") {
+                pip = text(&v, "title") == "media:ok";
+                eprintln!("WebView2 {}", text(&v, "title"));
+                studio::capture(&view, proxy.clone(), 1, 1, false).unwrap();
+            }
             let url = text(&v, "url");
             if v["event"] == "load" && v["busy"] == false {
                 loaded.push(url.to_owned());
                 if url.ends_with("/ok") {
-                    studio::capture(&view, proxy.clone(), 1, 1, false).unwrap();
+                    view.evaluate_script(r#"
+                        (async()=>{
+                          const video=document.querySelector('video'),canvas=document.createElement('canvas');
+                          canvas.getContext('2d').fillRect(0,0,10,10);
+                          video.srcObject=canvas.captureStream(10);
+                          try {
+                            await video.play();
+                            await window.__webifyMedia('captions',[[0,4,'Webify']]);
+                            await window.__webifyMedia('pip');
+                            if(document.pictureInPictureElement!==video) throw Error('PiP unavailable');
+                            if(video.textTracks[0].mode!=='showing') throw Error('Missing captions');
+                            await window.__webifyMedia('pip');
+                            if(document.pictureInPictureElement || video.paused || !video.isConnected) throw Error('Video lost');
+                            document.title='media:ok';
+                          }catch(err){document.title='media:'+err.message}
+                        })()
+                    "#).unwrap();
                 }
             }
             if v["event"] == "thumbnail" {
@@ -107,6 +123,7 @@ fn webview_http_status() -> Result<()> {
         }
     });
     assert!(ipc_ok, "Mixer IPC missing");
+    assert!(pip, "Video Picture-in-Picture missing");
     assert!(captured, "WebView2 preview missing");
     assert!(loaded.iter().any(|u| u.ends_with("/ok")), "{loaded:?}");
     assert_eq!(missing, [format!("{base}/missing")]);

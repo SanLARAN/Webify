@@ -25,7 +25,7 @@
       border-radius: 20px;
       background: linear-gradient(125deg, #28282bf9, #141416fa);
       box-shadow: inset 0 1px #fff1;
-      animation: open 0.23s ease-out;
+      transform-origin: left center;
     }
     b,
     small {
@@ -176,36 +176,6 @@
       align-items: center;
       gap: 5px;
     }
-    @keyframes open {
-      from {
-        transform: translateX(-7px) scale(0.98);
-        opacity: 0.2;
-      }
-    }
-    @media (prefers-reduced-motion: reduce) {
-      main {
-        animation: none;
-      }
-    }
-    #captionOptions {
-      display: none;
-    }
-    .live.captions #controls {
-      display: none;
-    }
-    .live.captions #captionOptions {
-      display: grid;
-      gap: 6px;
-      margin-top: 8px;
-    }
-    #captionOptions button {
-      justify-content: flex-start;
-      padding: 8px 11px;
-      font-size: 12px;
-    }
-    #captionOptions button:first-child {
-      color: #cdbdfb;
-    }
     #loudness:focus:not(:focus-visible) {
       outline: none;
     }
@@ -226,7 +196,7 @@
       <div class="row">
         <button id="pip">
           <svg viewBox="0 0 24 24"><path d="M21 10V4H3v16h6M12 12h10v8H12Z" /></svg>Мини-плеер</button
-        ><button id="tracks" title="Дорожки и автоматические субтитры">Субтитры</button
+        ><button id="tracks" title="Выбор субтитров на видео">Субтитры</button
         ><button id="file" title="Добавить SRT или VTT">
           <svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16" /></svg>
         </button>
@@ -237,13 +207,6 @@
           ><svg viewBox="0 0 24 24"><path d="M12 2 3 6v5q0 7 9 11 9-4 9-11V6Z" /></svg>VPN</span
         ><em></em>
       </button>
-    </section>
-    <section id="captionOptions">
-      <button id="speech" title="Распознавать звук всего компьютера в Windows 11">
-        ✳　Автосубтитры Windows 11
-      </button>
-      <button id="trackSwitch">Сменить или отключить дорожку</button>
-      <button id="captionBack">←　Громкость и видео</button>
     </section>
   </main>
   <script>
@@ -260,7 +223,23 @@
       $('output').textContent = val + '%';
       $('#waves').style.display = val ? '' : 'none';
     }
-    window.paint = ([title, detail, data, update, live]) => {
+    let lastKey;
+    window.paint = ([title, detail, data, update, live, motion, key]) => {
+      const identity = live?.seq ?? key;
+      if (
+        (identity == null || identity !== lastKey) &&
+        motion !== false &&
+        !matchMedia('(prefers-reduced-motion: reduce)').matches
+      ) {
+        $('main').animate(
+          [
+            { opacity: 0, transform: 'translateX(-10px) scale(.96)' },
+            { opacity: 1, transform: 'none' },
+          ],
+          { duration: 285, easing: 'cubic-bezier(.18,.8,.25,1)' },
+        );
+      }
+      lastKey = identity;
       current = live;
       confirming = false;
       picking = false;
@@ -291,10 +270,7 @@
       level(v ? 0 : prior);
       emit('volume', v ? 0 : prior);
     };
-    $('#tracks').onclick = () => document.body.classList.add('captions');
-    $('#captionBack').onclick = () => document.body.classList.remove('captions');
-    $('#trackSwitch').onclick = () => emit('tracks');
-    for (const cmd of ['close', 'pip', 'speech']) $('#' + cmd).onclick = () => emit(cmd);
+    for (const cmd of ['close', 'pip', 'tracks']) $('#' + cmd).onclick = () => emit(cmd);
     $('#network').onclick = () => {
       if (!current.vpn) return emit('vpn');
       if (confirming) return emit('route');

@@ -5,7 +5,8 @@ $ProgressPreference = 'SilentlyContinue'
 $version = "v26.11.9"
 $hash = "1262522266337b824f07beb8e1375786b437683b3890105469088f8e17e0a69d"
 $archive = 'runtime/core.zip'
-$release = 'dist/Webify-0.9'
+$appVersion = (Select-String -LiteralPath Cargo.toml -Pattern '^version = "([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+$release = "dist/Webify-$appVersion"
 New-Item -ItemType Directory -Force runtime, $release | Out-Null
 if (!(Test-Path -LiteralPath $archive)) {
     if ($Offline) { throw "Missing $archive" }
@@ -33,5 +34,17 @@ Copy-Item -LiteralPath runtime/xray/xray.exe -Destination $release
 Copy-Item -LiteralPath runtime/xray/LICENSE -Destination "$release/Xray-LICENSE.txt"
 Copy-Item -LiteralPath ui/Three-LICENSE.txt -Destination $release
 Copy-Item -LiteralPath README.md -Destination $release
-Compress-Archive -LiteralPath $release -DestinationPath dist/Webify-Windows-x64.zip -Force
+# A previously launched build can contain a WebView2 profile. Only ship the six release files.
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$tempZip = Join-Path $PWD "target/Webify-$([guid]::NewGuid()).zip"
+$zip = [System.IO.Compression.ZipFile]::Open($tempZip, [System.IO.Compression.ZipArchiveMode]::Create)
+try {
+    foreach ($name in 'Webify.exe', 'WebView2Loader.dll', 'xray.exe', 'Xray-LICENSE.txt', 'Three-LICENSE.txt', 'README.md') {
+        $path = (Resolve-Path -LiteralPath (Join-Path $release $name)).Path
+        [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $path, "Webify-$appVersion/$name")
+    }
+} finally {
+    $zip.Dispose()
+}
+Move-Item -LiteralPath $tempZip -Destination 'dist/Webify-Windows-x64.zip' -Force
 Get-FileHash dist/Webify-Windows-x64.zip

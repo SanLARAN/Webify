@@ -149,7 +149,13 @@ pub fn create(context: &mut WebContext, opts: PageOptions) -> Result<WebView> {
         builder = builder.with_initialization_script(include_str!("../ui/otp.js"));
     }
     if id != 0 && id != crate::CHROME {
-        builder = builder.with_initialization_script(include_str!("../ui/page.js"));
+        builder = builder.with_initialization_script(concat!(
+            "(() => {\n",
+            include_str!("../ui/captions.js"),
+            "\n",
+            include_str!("../ui/page.js"),
+            "\n})();"
+        ));
         let p = proxy.clone();
         builder = builder.with_ipc_handler(move |req| {
             if let Some(raw) = req
@@ -160,14 +166,7 @@ pub fn create(context: &mut WebContext, opts: PageOptions) -> Result<WebView> {
                 send(&p, json!({"event":"middle","id":id,"url":raw}));
             } else if matches!(
                 req.body().as_str(),
-                "pane-enter"
-                    | "pane-leave"
-                    | "pipReady"
-                    | "noVideo"
-                    | "noCaptions"
-                    | "pipClick"
-                    | "captionsReady"
-                    | "pipFailed"
+                "pane-enter" | "pane-leave" | "noVideo" | "noCaptions" | "pipFailed"
             ) {
                 send(&p, json!({"event":req.body(),"id":id}));
             } else if otp && matches!(req.body().as_str(), "otp" | "hide") {

@@ -122,6 +122,7 @@ let prefs = { ...defaults },
   edit = -1,
   timer;
 function post(op, args = {}) {
+  if (op === 'card') args.motion = prefs.motion;
   if (native) window.ipc.postMessage(JSON.stringify({ op, ...args }));
   else if (op === 'open') location.assign(args.url);
   else if (op === 'save') localStorage.setItem('webify', JSON.stringify(prefs));
@@ -362,6 +363,7 @@ function dialog(name, title, content, cls = '') {
     returningToSetup = false;
   if (which === 'store' && name !== 'store' && marketTab === 'chrome')
     post('chromeStore', { visible: false });
+  const wasScreen = panel.classList.contains('screen');
   const old = which === name ? panel.querySelector('.scroll')?.scrollTop : 0;
   which = name;
   panel.className = cls;
@@ -374,10 +376,12 @@ function dialog(name, title, content, cls = '') {
     panel.innerHTML = renderScreen(name, title, content);
     panel.querySelector('.scroll').scrollTop = old || 0;
   }
-  if (!panel.open) {
+  const switching = panel.open;
+  if (!switching) {
     panel.showModal();
     show();
   }
+  revealPanel(name === 'store' ? 'store-' + marketTab : name, switching, wasScreen);
   panel.scrollTop = 0;
   panel.querySelector('[autofocus]')?.focus();
 }
@@ -429,7 +433,7 @@ function settings() {
       )
       .join(
         '',
-      )}</div><div class="box">${toggle('clock', 'Часы и дата')}${toggle('tiles', 'Быстрые ссылки')}${toggle('mascot', 'Маскот', 'На новой вкладке')}${toggle('pinterest', 'Pinterest', 'Чёрный интерфейс и выбор пинов по Alt + ЛКМ. Изменения действуют в новых вкладках.')}${toggle('motion', 'Плавные переходы')}${toggle('dense', 'Компактные вкладки')}${toggle('colorful', 'Цветные значки сайтов')}</div><h3>Вкладки и защита</h3><div class="box">${toggle('split', 'Две вкладки по щелчку колёсиком', 'Наведите мышь на одну из сторон, чтобы развернуть её.')}<label class="line">Задержка<select class="field" id="dwell">${[900, 1600, 3000, 5000].map((n) => '<option value="' + n + '" ' + (n === prefs.dwell ? 'selected' : '') + '>' + n / 1000 + ' с</option>').join('')}</select></label>${toggle('previews', 'Предпросмотр при наведении')}${toggle('adblock', 'Блокировать рекламу', 'Блокирует запросы к известным рекламным доменам. Обновите открытую страницу после изменения.')}</div><h3>Обновления</h3><div class="box">${toggle('updates', 'Проверять GitHub при запуске', 'Проверка через прямое подключение. Установка после подтверждения.')}${line('checkVersion', 'Проверить обновления', 'reload', 'v0.9.1')}</div><h3>Профиль и приватность</h3><div class="box">${line('import', 'Перенос данных', 'import')}${line('vault', 'Импортированные пароли', 'private')}${toggle('private', 'Приватные вкладки по умолчанию')}${toggle('passwords', 'Предлагать сохранять логины и пароли', 'Встроенный менеджер WebView2 в обычных вкладках. Отключение не удалит сохранённые данные.')}${toggle('otp', 'Коды из писем', 'Подстановка по нажатию в новых вкладках HTTPS.')}</div><h3>Поисковая система</h3>${searchChoices()}<div></div><small>Нажмите правой кнопкой на быструю ссылку, чтобы изменить или удалить её.</small>`,
+      )}</div><div class="box">${toggle('clock', 'Часы и дата')}${toggle('tiles', 'Быстрые ссылки')}${toggle('mascot', 'Маскот', 'На новой вкладке')}${toggle('pinterest', 'Pinterest', 'Чёрный интерфейс и выбор пинов по Alt + ЛКМ. Изменения действуют в новых вкладках.')}${toggle('motion', 'Плавные переходы')}${toggle('dense', 'Компактные вкладки')}${toggle('colorful', 'Цветные значки сайтов')}</div><h3>Вкладки и защита</h3><div class="box">${toggle('split', 'Две вкладки по щелчку колёсиком', 'Наведите мышь на одну из сторон, чтобы развернуть её.')}<label class="line">Задержка<select class="field" id="dwell">${[900, 1600, 3000, 5000].map((n) => '<option value="' + n + '" ' + (n === prefs.dwell ? 'selected' : '') + '>' + n / 1000 + ' с</option>').join('')}</select></label>${toggle('previews', 'Предпросмотр при наведении')}${toggle('adblock', 'Блокировать рекламу', 'Блокирует запросы к известным рекламным доменам. Обновите открытую страницу после изменения.')}</div><h3>Обновления</h3><div class="box">${toggle('updates', 'Проверять GitHub при запуске', 'Проверка через прямое подключение. Установка после подтверждения.')}${line('checkVersion', 'Проверить обновления', 'reload', 'v0.9.2')}</div><h3>Профиль и приватность</h3><div class="box">${line('import', 'Перенос данных', 'import')}${line('vault', 'Импортированные пароли', 'private')}${toggle('private', 'Приватные вкладки по умолчанию')}${toggle('passwords', 'Предлагать сохранять логины и пароли', 'Встроенный менеджер WebView2 в обычных вкладках. Отключение не удалит сохранённые данные.')}${toggle('otp', 'Коды из писем', 'Подстановка по нажатию в новых вкладках HTTPS.')}</div><h3>Поисковая система</h3>${searchChoices()}<div></div><small>Нажмите правой кнопкой на быструю ссылку, чтобы изменить или удалить её.</small>`,
     'wide',
   );
 }
@@ -661,11 +665,7 @@ function act(raw) {
         );
         break;
       }
-      prefs.compact = !prefs.compact;
-      railTabs();
-      style();
-      landscape(prefs.wall);
-      save();
+      toggleSidebar();
       break;
     case 'min':
     case 'max':
@@ -876,6 +876,8 @@ function act(raw) {
       if (arg === 'previews') snapshots.clear();
       if (a === 'toggle') prefs[arg] = !prefs[arg];
       else prefs[a] = a === 'accent' ? i : arg;
+      if (arg === 'motion')
+        for (const t of tabs) if (t.url) post('media', { id: t.id, cmd: 'motion', value: prefs.motion });
       save();
       style();
       if ($('#providers').matches(':popover-open')) {
@@ -1138,18 +1140,8 @@ window.receive = (m) => {
   }
   let t = tabs.find((t) => t.id === m.id);
   switch (m.event) {
-    case 'speechUnavailable':
-      mediaNotice('speechUnavailable');
-      break;
     case 'mix':
       mixCommand(t, m);
-      break;
-    case 'popped':
-      if (t === active) {
-        const other = tabs.find((x) => x !== t);
-        if (other) select(other);
-        else newTab('', t.private);
-      }
       break;
     case 'middle':
       openPair(t, m.url);
@@ -1191,7 +1183,6 @@ window.receive = (m) => {
     case 'noVideo':
     case 'noCaptions':
     case 'pipFailed':
-    case 'captionsReady':
       if (active === t && !panel.open) mediaNotice(m.event);
       break;
     case 'pins': {
@@ -1332,6 +1323,7 @@ window.receive = (m) => {
           t.favicon = '';
           forgetSnapshot(t);
         } else {
+          if (!prefs.motion) post('media', { id: t.id, cmd: 'motion', value: false });
           post('favicon', { id: t.id });
           setTimeout(() => photograph(t), 650);
           if (t.volume != null) post('media', { id: t.id, cmd: 'volume', value: t.volume / 100 });

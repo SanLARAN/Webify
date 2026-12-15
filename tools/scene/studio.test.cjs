@@ -81,11 +81,8 @@ const { pathToFileURL } = require('node:url');
     await card.click('#mute');
     assert.equal(await card.evaluate(() => msg.value), 0);
     await card.click('#tracks');
-    await card.click('#speech');
-    assert.equal(await card.evaluate(() => msg.cmd), 'speech');
-    await card.click('#trackSwitch');
     assert.equal(await card.evaluate(() => msg.cmd), 'tracks');
-    await card.click('#captionBack');
+    assert.equal(await card.locator('#speech').count(), 0);
     await card.click('#pip');
     assert.equal(await card.evaluate(() => msg.cmd), 'pip');
     await card.close();
@@ -118,6 +115,38 @@ const { pathToFileURL } = require('node:url');
     await p.evaluate(() => act('settings'));
     await p.click('[data-act="toggle:adblock"]');
     assert.equal(await p.evaluate(() => prefs.adblock), false);
+
+    await p.evaluate(() => {
+      hide();
+      prefs.motion = true;
+      style();
+      act('settings');
+    });
+    const entering = () =>
+      p.evaluate(() => panel.getAnimations({ subtree: true }).filter((a) => a.id === 'panel-in').length);
+    assert.ok(await entering());
+    await p.waitForTimeout(450);
+    await p.evaluate(() => act('toggle:adblock'));
+    assert.equal(await entering(), 0);
+    await p.evaluate(() => act('vpn'));
+    assert.ok(await entering());
+    await p.evaluate(() => {
+      hide();
+      calls.length = 0;
+      act('collapse');
+    });
+    await p.waitForTimeout(480);
+    const widths = await p.evaluate(() => calls.filter((v) => v.op === 'frame').map((v) => v.left));
+    assert.ok(widths.some((x) => x > 70 && x < 280));
+    assert.equal(widths.at(-1), 280);
+    await p.emulateMedia({ reducedMotion: 'reduce' });
+    await p.evaluate(() => {
+      act('collapse');
+      act('settings');
+    });
+    assert.equal(await entering(), 0);
+    assert.equal(await p.evaluate(() => document.querySelector('main').getBoundingClientRect().left), 70);
+
     await p.setViewportSize({ width: 760, height: 520 });
     await p.evaluate(() => {
       hide();
@@ -140,7 +169,12 @@ const { pathToFileURL } = require('node:url');
       window.messages = [];
       window.ipc = { postMessage: (s) => messages.push(s) };
     });
-    await q.addInitScript({ path: 'ui/page.js' });
+    q.setDefaultTimeout(5000);
+    // Webify injects these two sources together in one scope.
+    const source = ['ui/captions.js', 'ui/page.js']
+      .map((file) => require('node:fs').readFileSync(file, 'utf8'))
+      .join('\n');
+    await q.addInitScript({ content: '(() => {\n' + source + '\n})();' });
     await q.goto('https://example.org/');
     await q.click('a', { button: 'middle' });
     assert.deepEqual(await q.evaluate(() => messages), ['middle:https://example.net/link']);
@@ -155,20 +189,83 @@ const { pathToFileURL } = require('node:url');
       ]),
       [0.42, 'Привет'],
     );
-    assert.deepEqual(
-      await q.evaluate(() => {
-        const video = document.querySelector('video');
-        __webifyMedia('pip');
-        __webifyMini(true);
-        const fullscreen =
-          video.clientWidth === innerWidth &&
-          video.controls &&
-          getComputedStyle(video).visibility === 'visible';
-        __webifyMini(false);
-        return [messages.at(-1), fullscreen, video.controls, video.textTracks[0].mode];
-      }),
-      ['pipReady', true, false, 'showing'],
+
+    await q.setViewportSize({ width: 980, height: 450 });
+    await q.evaluate(async () => {
+      const v1 = document.querySelector('video');
+      const v2 = document.createElement('video');
+      document.body.style = 'background:#141416;color:white;display:flex;align-items:center;gap:12px';
+      document.body.append(v2);
+      for (const [i, v] of [v1, v2].entries()) {
+        const c = document.createElement('canvas');
+        c.width = 420;
+        c.height = 278;
+        const ctx = c.getContext('2d');
+        const gradient = ctx.createLinearGradient(0, 0, 320, 280);
+        gradient.addColorStop(0, '#1c2435');
+        gradient.addColorStop(1, i ? '#856bd6' : '#54989d');
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, 420, 278);
+        ctx.fillStyle = 'white';
+        ctx.font = '20px sans-serif';
+        ctx.fillText('Видео ' + (i + 1), 24, 240);
+        v.muted = true;
+        v.srcObject = c.captureStream(10);
+        await v.play();
+      }
+      v1.addTextTrack('captions', 'Русский').mode = 'showing';
+      v2.addTextTrack('subtitles', 'English').mode = 'disabled';
+      v2.addTextTrack('subtitles', 'Русский').mode = 'showing';
+    });
+    const video = q.locator('video').last();
+    await video.hover();
+    await q.getByRole('button', { name: 'Субтитры', exact: true }).click();
+    await q.waitForTimeout(310);
+    await q.screenshot({ path: 'target/cc92.png' });
+    await q.getByRole('button', { name: 'English' }).click();
+    const modes = () =>
+      q.evaluate(() =>
+        Array.from(document.querySelectorAll('video'), (v) => Array.from(v.textTracks, (t) => t.mode)),
+      );
+    assert.deepEqual((await modes())[1], ['showing', 'disabled']);
+    assert.equal((await modes())[0].at(-1), 'showing');
+    await video.hover({ position: { x: 140, y: 160 } });
+    await q.getByRole('button', { name: 'Субтитры', exact: true }).click();
+    const picker = q.waitForEvent('filechooser');
+    await q.getByText('Файл SRT или VTT').click();
+    await (
+      await picker
+    ).setFiles({
+      name: 'demo.srt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('1\n00:00:00,000 --> 00:01:00,000\nСубтитры второго ролика'),
+    });
+    await q.waitForFunction(() => document.querySelectorAll('video')[1].textTracks[2]?.mode === 'showing');
+    assert.deepEqual((await modes())[1], ['disabled', 'disabled', 'showing']);
+    await video.hover({ position: { x: 142, y: 155 } });
+    await q.getByRole('button', { name: 'Мини-плеер' }).waitFor();
+    await q.waitForTimeout(300);
+    await q.screenshot({ path: 'target/video92.png' });
+    await q.evaluate(() => {
+      // Native PiP is exercised separately by the WebView2 test.
+      HTMLVideoElement.prototype.requestPictureInPicture = async function () {
+        window.chosen = this;
+      };
+    });
+    await q.getByRole('button', { name: 'Мини-плеер' }).click();
+    assert.ok(
+      await q.evaluate(
+        () =>
+          chosen === document.querySelectorAll('video')[1] &&
+          getComputedStyle(document.querySelector('a')).visibility === 'visible' &&
+          !chosen.controls,
+      ),
     );
+    await q.evaluate(() => __webifyMedia('tracks'));
+    await q.getByText('Выключены').click();
+    assert.equal((await modes())[0].at(-1), 'disabled');
+    assert.equal((await modes())[1].at(-1), 'showing');
+
     assert.deepEqual(errors, []);
     console.log('Studio passed');
   } finally {

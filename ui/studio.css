@@ -178,3 +178,50 @@
     margin-block: 5px;
   }
 }
+
+/* Side panel and its compact counterpart share the same travel and easing. */
+@media (min-width: 1021px) {
+  #side {
+    clip-path: inset(0 -5px 0 -5px round 14px);
+    transition:
+      transform 0.31s var(--ease),
+      opacity 0.24s var(--ease),
+      clip-path 0.31s var(--ease),
+      visibility 0.31s;
+  }
+  .compact #side {
+    visibility: hidden;
+    pointer-events: none;
+    opacity: 0;
+    transform: translateX(-24px);
+    clip-path: inset(0 95% 0 0 round 14px);
+  }
+  .compact #railTabs {
+    animation: railEnter 0.31s var(--ease) both;
+  }
+}
+@keyframes railEnter {
+  from {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+}
+dialog.menu {
+  transform-origin: top right;
+}
+dialog[open]::backdrop {
+  animation: shadeIn 0.24s var(--ease);
+}
+@keyframes shadeIn {
+  from {
+    opacity: 0;
+  }
+}
+[data-motion='off'] dialog::backdrop {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog::backdrop {
+    animation: none;
+  }
+}

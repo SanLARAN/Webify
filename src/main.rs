@@ -65,6 +65,7 @@ fn asset(path: &str) -> (&'static str, &'static [u8]) {
         "/store.css" => ("text/css", include_bytes!("../ui/store.css")),
         "/access.js" => ("text/javascript", include_bytes!("../ui/access.js")),
         "/access.css" => ("text/css", include_bytes!("../ui/access.css")),
+        "/captions.js" => ("text/javascript", include_bytes!("../ui/captions.js")),
         "/studio.js" => ("text/javascript", include_bytes!("../ui/studio.js")),
         "/studio.css" => ("text/css", include_bytes!("../ui/studio.css")),
         "/app.js" => ("text/javascript", include_bytes!("../ui/app.js")),
@@ -80,8 +81,6 @@ struct App {
     link: Option<justify::Link>,
     remembered: Option<Value>,
     pages: HashMap<u64, WebView>,
-    mini: Option<(u64, Window)>,
-    pending_pip: Option<u64>,
     window: Window,
     proxy: Proxy,
     root: PathBuf,
@@ -113,13 +112,6 @@ impl App {
             .filter(|_| self.active != 0);
         let _ = self.shell.set_bounds(bounds(&self.window, 0, 0));
         for (&id, v) in &self.pages {
-            if let Some((popped, w)) = &self.mini
-                && id == *popped
-            {
-                let _ = v.set_bounds(bounds(w, 0, 0));
-                let _ = v.set_visible(true);
-                continue;
-            }
             let show = if id == CHROME {
                 self.covered && self.chrome
             } else {
@@ -185,8 +177,6 @@ impl App {
     fn switch(&mut self, t: Option<tunnel::Tunnel>, name: &str) {
         self.pages.retain(|id, _| *id == 0);
         self.normal_views.retain(|id| *id == 0);
-        self.mini = None;
-        self.pending_pip = None;
         self.tools.reset();
         self.active = 0;
         self.private = WebContext::new(Some(
@@ -402,17 +392,6 @@ impl App {
                 self.layout();
             }
             "downloadPins" if self.offline => bail!("Клиент VPN остановился"),
-            "liveCaptions" => {
-                let mut path = [0u16; 512];
-                let len = unsafe {
-                    windows::Win32::System::SystemInformation::GetSystemDirectoryW(Some(&mut path))
-                } as usize;
-                ensure!(len > 0 && len < path.len(), "Системная папка недоступна");
-                let app = PathBuf::from(String::from_utf16(&path[..len])?).join("LiveCaptions.exe");
-                if !app.is_file() || std::process::Command::new(app).spawn().is_err() {
-                    self.emit(json!({"event":"speechUnavailable"}));
-                }
-            }
             "focus" => {
                 self.shell.focus()?;
             }
@@ -425,9 +404,6 @@ impl App {
             }
             "show" => {
                 self.tools.dismiss();
-                if self.mini.as_ref().is_some_and(|(key, _)| id == *key) {
-                    self.restore_mini()?;
-                }
                 self.active = id;
                 self.covered = v["cover"] == true;
                 if !self.covered {
@@ -464,9 +440,6 @@ impl App {
                 self.tools.direct.remove(&id);
                 self.normal_views.remove(&id);
                 self.pages.remove(&id);
-                if self.mini.as_ref().is_some_and(|(key, _)| id == *key) {
-                    self.mini = None;
-                }
                 self.layout();
             }
             "back" | "forward" | "reload" | "zoom" if id != 0 => {
@@ -605,8 +578,6 @@ fn run() -> Result<()> {
     let mut app = App {
         shell,
         tools: Default::default(),
-        mini: None,
-        pending_pip: None,
 
         chrome: false,
         link: None,
@@ -630,7 +601,7 @@ fn run() -> Result<()> {
         bypass: String::new(),
         offline: false,
     };
-    events.run(move |event, target, flow| {
+    events.run(move |event, _, flow| {
         if matches!(*flow, ControlFlow::Exit) {
             app.tunnel.take();
             return;
@@ -640,9 +611,6 @@ fn run() -> Result<()> {
             Event::WindowEvent {
                 event: WindowEvent::CloseRequested,window_id,..
             } if window_id==app.window.id() => *flow = ControlFlow::Exit,
-            Event::WindowEvent{event:WindowEvent::CloseRequested,window_id,..} if app.mini.as_ref().is_some_and(|(_,w)|w.id()==window_id)=>{
-              if let Err(e)=app.restore_mini(){app.emit(json!({"error":e.to_string()}))}
-            }
             Event::LoopDestroyed => {
                 app.tunnel.take();
             }
@@ -690,13 +658,7 @@ fn run() -> Result<()> {
                         app.emit(v)
                     }
                 }
-                Msg::Ui(v) if v["event"]=="pipReady"=>{
- if let Some(id)=v["id"].as_u64() && app.pending_pip==Some(id){
- app.pending_pip=None;
- if let Err(e)=app.pop_video(id,target){app.emit(json!({"error":e.to_string()}))}
- }
- }
- Msg::Ui(v) if v["event"]=="pins"=>{
+                Msg::Ui(v) if v["event"]=="pins"=>{
                     if !app.covered && v["id"]==app.active && app.pages.get(&app.active).and_then(|p|p.url().ok()).is_some_and(|s|pins::supported(&s)) {app.emit(v)}
                 }
                 Msg::Ui(v) => app.emit(v),
@@ -722,9 +684,9 @@ fn run() -> Result<()> {
             && let Some(t) = app.tunnel.as_mut()
         {
             if t.stopped() {
-                app.tools.reset();app.pending_pip=None;
+                app.tools.reset();
                 app.offline = true;
-                app.pages.retain(|id, _| *id == 0);app.mini=None;
+                app.pages.retain(|id, _| *id == 0);
                 app.layout();
                 app.emit(json!({"event":"offline"}));
             } else {

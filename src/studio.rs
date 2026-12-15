@@ -228,7 +228,7 @@ pub(crate) fn make_card(
                 && let Ok(mut msg) = serde_json::from_str::<Value>(req.body())
                 && matches!(
                     text(&msg, "cmd"),
-                    "close" | "volume" | "pip" | "tracks" | "file" | "vpn" | "route" | "speech"
+                    "close" | "volume" | "pip" | "tracks" | "file" | "vpn" | "route"
                 )
             {
                 msg["event"] = json!("mix");
@@ -296,7 +296,9 @@ impl App {
                     text(v, "detail"),
                     text(v, "image"),
                     v["update"] == true,
-                    v["live"]
+                    v["live"],
+                    v["motion"],
+                    v["key"]
                 ]);
                 let script = format!("window.paint?.({data})");
                 if let Some(c) = &self.tools.card {
@@ -369,12 +371,9 @@ impl App {
                 if let Some(page) = self.pages.get(&id) {
                     let cmd = text(v, "cmd");
                     ensure!(
-                        matches!(cmd, "volume" | "pip" | "captions" | "tracks"),
+                        matches!(cmd, "volume" | "pip" | "captions" | "tracks" | "motion"),
                         "Неизвестная команда"
                     );
-                    if cmd == "pip" {
-                        self.pending_pip = Some(id);
-                    }
                     if cmd == "volume" {
                         let mute = v["value"].as_f64() == Some(0.);
                         unsafe {
@@ -406,54 +405,5 @@ fn split_bounds() {
         let (x, right) = partition(927, 8, r, false);
         assert_eq!(left + 8, x);
         assert_eq!(x + right, 927);
-    }
-}
-
-impl App {
-    pub fn restore_mini(&mut self) -> Result<()> {
-        use tao::platform::windows::WindowExtWindows;
-        if let Some((id, _)) = &self.mini
-            && let Some(view) = self.pages.get(id)
-        {
-            view.reparent(self.window.hwnd())?;
-            let _ = view.evaluate_script("window.__webifyMini?.(false)");
-        }
-        self.mini = None;
-        self.layout();
-        Ok(())
-    }
-    pub fn pop_video(
-        &mut self,
-        id: u64,
-        event_loop: &tao::event_loop::EventLoopWindowTarget<crate::Msg>,
-    ) -> Result<()> {
-        use tao::{platform::windows::WindowExtWindows, window::WindowBuilder};
-        ensure!(
-            id == self.active && !self.covered && id != 0 && id != CHROME,
-            "Откройте вкладку с видео"
-        );
-        self.restore_mini()?;
-        let view = self.pages.get(&id).context("Вкладка закрыта")?;
-        let pos = self.window.inner_position().unwrap_or_default();
-        let size = self.window.inner_size();
-        let scale = self.window.scale_factor();
-        let mini = WindowBuilder::new()
-            .with_title("Webify  ·  Мини-плеер")
-            .with_visible(false)
-            .with_always_on_top(true)
-            .with_inner_size(LogicalSize::new(464., 261.))
-            .with_min_inner_size(LogicalSize::new(256., 144.))
-            .with_position(PhysicalPosition::new(
-                pos.x + size.width.saturating_sub((500. * scale) as u32) as i32,
-                pos.y + size.height.saturating_sub((350. * scale) as u32) as i32,
-            ))
-            .build(event_loop)?;
-        view.reparent(mini.hwnd())?;
-        let _ = view.evaluate_script("window.__webifyMini?.(true)");
-        mini.set_visible(true);
-        self.mini = Some((id, mini));
-        self.layout();
-        self.emit(json!({"event":"popped","id":id}));
-        Ok(())
     }
 }

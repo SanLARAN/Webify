@@ -14,7 +14,7 @@ if (process.argv[2] === 'init') {
   fs.writeFileSync(pub, keys.publicKey.export({ format: 'der', type: 'spki' }).subarray(-32), { flag: 'wx' });
 } else {
   const version = fs.readFileSync('Cargo.toml', 'utf8').match(/^version = "([^"]+)"/m)[1];
-  const exe = fs.readFileSync('dist/Webify-' + version.split('.').slice(0, 2).join('.') + '/Webify.exe');
+  const exe = fs.readFileSync('dist/Webify-' + version + '/Webify.exe');
   const payload = Buffer.concat([Buffer.from('Webify ' + version + '\n'), exe]);
   const key = crypto.createPrivateKey(fs.readFileSync(file));
   const sig = crypto.sign(null, payload, key);

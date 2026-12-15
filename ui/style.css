@@ -485,18 +485,9 @@ dialog {
   padding: 24px;
   border-radius: 25px;
 }
-dialog[open] {
-  animation: pop 0.32s var(--ease);
-}
 dialog::backdrop {
   background: #090c1d57;
   backdrop-filter: blur(6px);
-}
-@keyframes pop {
-  from {
-    opacity: 0;
-    transform: translateY(12px) scale(0.96);
-  }
 }
 dialog.menu {
   margin: 0;
@@ -1025,10 +1016,6 @@ header {
 .compact #nav [data-act='collapse'] {
   display: flex;
 }
-.compact #side {
-  width: 0;
-  left: -400px;
-}
 .compact #strip {
   position: fixed;
   right: 9px;
@@ -1473,7 +1460,7 @@ dialog.menu {
 @keyframes unfold {
   from {
     opacity: 0;
-    transform: scale(0.62, 0.25);
+    transform: scale(0.94, 0.82);
     border-radius: 38px;
   }
 }
@@ -1584,7 +1571,6 @@ dialog.screen[open] {
   padding: 0;
   background: var(--face);
   overflow: hidden;
-  animation: openFolder 0.32s var(--ease);
 }
 .screenWin {
   position: absolute;
@@ -1629,7 +1615,6 @@ dialog.screen[open] {
 .sheet {
   max-width: 760px;
   margin: auto;
-  animation: openFolder 0.36s var(--ease);
 }
 .sheet h2 {
   font-size: 35px;

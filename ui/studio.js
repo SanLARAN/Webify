@@ -47,6 +47,7 @@ function previewTab(t, y) {
 function showCard(t, image = '') {
   if (native)
     post('card', {
+      key: 'preview-' + previewToken,
       title: t.title,
       detail: t.url ? new URL(t.url).hostname : 'Webify',
       image,
@@ -287,7 +288,6 @@ function mixCommand(t, m) {
     return;
   }
   closeMixer();
-  if (cmd === 'speech') return post('liveCaptions');
   if (cmd === 'vpn') return act('vpn');
   if (cmd === 'route') return post('route', { id, direct: !t.direct, url: t.url, otp: prefs.otp });
   if (cmd === 'pip' || cmd === 'tracks' || cmd === 'file') {
@@ -301,32 +301,6 @@ function mixCommand(t, m) {
   }
 }
 
-function parseCaptions(raw) {
-  const seconds = (s) =>
-    s
-      .replace(',', '.')
-      .split(':')
-      .reduce((a, b) => a * 60 + Number(b), 0);
-  const cues = [];
-  for (const part of raw
-    .replace(/^\uFEFF/, '')
-    .replace(/\r/g, '')
-    .split(/\n[ \t]*\n/)) {
-    const lines = part.split('\n'),
-      i = lines.findIndex((l) => l.includes('-->'));
-    if (i < 0) continue;
-    const times = lines[i].match(/^([\d:.,]+)\s+-->\s+([\d:.,]+)/);
-    if (!times) continue;
-    const a = seconds(times[1]),
-      b = seconds(times[2]),
-      text = lines
-        .slice(i + 1)
-        .join('\n')
-        .trim();
-    if (a >= 0 && b > a && Number.isFinite(b) && text) cues.push([a, b, text]);
-  }
-  return cues;
-}
 function chooseFile(accept, callback) {
   const input = document.createElement('input');
   input.type = 'file';
@@ -366,11 +340,9 @@ function releaseSheet() {
 }
 function mediaNotice(key) {
   const title = {
-    speechUnavailable: 'Нужны субтитры Windows 11',
     noVideo: 'Не найдено HTML5-видео',
     pipFailed: 'Мини-плеер недоступен',
-    noCaptions: 'Нет встроенных субтитров',
-    captionsReady: 'Субтитры подключены',
+    noCaptions: 'В файле нет субтитров',
   }[key];
   clearPreview();
   previewId = -2;
@@ -379,14 +351,78 @@ function mediaNotice(key) {
     update: true,
     title,
     detail:
-      key === 'noCaptions' || key === 'speechUnavailable'
-        ? 'Подключите SRT или VTT через меню вкладки.'
-        : key === 'captionsReady'
-          ? 'Отключить их можно через меню вкладки.'
-          : 'Проверьте воспроизведение и поддержку плеера.',
+      key === 'noCaptions'
+        ? 'Выберите SRT или VTT с временными метками.'
+        : 'Запустите ролик и попробуйте кнопку на самом видео.',
     y: 72,
   });
   setTimeout(() => {
     if (previewToken === token) clearPreview();
   }, 3100);
+}
+
+// Animate the surface once. Repainting a setting or slider must not restart it.
+const motionAllowed = () => prefs.motion && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+function revealPanel(key, switching, wasScreen) {
+  const previous = panel.dataset.view;
+  panel.dataset.view = key;
+  if (switching && previous === key) return;
+  for (const a of panel.getAnimations()) if (a.id === 'panel-in') a.cancel();
+  if (!motionAllowed()) return;
+  const ease = getComputedStyle(document.documentElement).getPropertyValue('--ease').trim();
+  function enter(node, transform, duration, delay = 0) {
+    node?.animate(
+      [
+        { opacity: 0, transform },
+        { opacity: 1, transform: 'none' },
+      ],
+      { id: 'panel-in', duration, delay, easing: ease, fill: 'backwards' },
+    );
+  }
+  if (panel.classList.contains('screen')) {
+    const nav = panel.querySelector('.screenNav');
+    if (!switching || !wasScreen) {
+      enter(panel, 'scale(.989)', 295);
+      enter(nav, 'translateX(-16px)', 340);
+    }
+    enter(panel.querySelector('.scroll'), 'translateY(14px) scale(.993)', 350, 25);
+  } else if (panel.matches('.market,.onboarding')) {
+    enter(panel, 'translateY(10px) scale(.99)', 340);
+  } else {
+    enter(
+      panel,
+      panel.classList.contains('menu') ? 'translateY(-7px) scale(.95)' : 'translateY(14px) scale(.967)',
+      290,
+    );
+  }
+}
+
+// The content is a native child WebView. Move its actual bounds with the toolbar.
+let railFrame;
+function toggleSidebar() {
+  cancelAnimationFrame(railFrame);
+  const body = document.body,
+    main = $('main'),
+    from = main.getBoundingClientRect().left;
+  body.style.removeProperty('--left');
+  prefs.compact = !prefs.compact;
+  railTabs();
+  body.classList.toggle('compact', prefs.compact);
+  const to = main.getBoundingClientRect().left;
+  if (motionAllowed() && from !== to) {
+    const start = performance.now();
+    let last;
+    function move(now) {
+      const t = innerWidth <= 1020 ? 1 : Math.min(1, Math.max(0, (now - start) / 310));
+      const x = Math.round(to + (from - to) * (1 - t) ** 3);
+      if (t === 1) body.style.removeProperty('--left');
+      else body.style.setProperty('--left', x + 'px');
+      if (last !== x || t === 1) frame();
+      last = x;
+      if (t < 1) railFrame = requestAnimationFrame(move);
+    }
+    move(start);
+  }
+  style();
+  save();
 }
