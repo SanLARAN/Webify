@@ -61,6 +61,7 @@ fn webview_http_status() -> Result<()> {
     let proxy = events.create_proxy();
     let mut captured = false;
     let mut pip = false;
+    let mut full = Vec::new();
     let mut ipc_ok = false;
     let _card = studio::make_card(
         &window,
@@ -78,6 +79,17 @@ fn webview_http_status() -> Result<()> {
             return;
         }
         *flow = ControlFlow::WaitUntil(deadline);
+        if let Event::UserEvent(Msg::Fullscreen(1, on)) = event {
+            full.push(on);
+            if on {
+                window.set_fullscreen(Some(tao::window::Fullscreen::Borderless(window.current_monitor())));
+                view.set_bounds(bounds(&window,0,0)).unwrap();
+                view.evaluate_script("document.exitFullscreen()").unwrap();
+            } else {
+                window.set_fullscreen(None);
+                studio::capture(&view, proxy.clone(), 1, 1, false).unwrap();
+            }
+        }
         if let Event::UserEvent(Msg::Ui(v)) = event {
             if v["event"] == "mix" && v["value"] == 0 && v["id"] == 1 {
                 ipc_ok = true
@@ -85,7 +97,7 @@ fn webview_http_status() -> Result<()> {
             if v["event"] == "title" && text(&v, "title").starts_with("media:") {
                 pip = text(&v, "title") == "media:ok";
                 eprintln!("WebView2 {}", text(&v, "title"));
-                studio::capture(&view, proxy.clone(), 1, 1, false).unwrap();
+                view.evaluate_script("document.querySelector('video').requestFullscreen()").unwrap();
             }
             let url = text(&v, "url");
             if v["event"] == "load" && v["busy"] == false {
@@ -124,6 +136,7 @@ fn webview_http_status() -> Result<()> {
     });
     assert!(ipc_ok, "Mixer IPC missing");
     assert!(pip, "Video Picture-in-Picture missing");
+    assert_eq!(full, [true, false]);
     assert!(captured, "WebView2 preview missing");
     assert!(loaded.iter().any(|u| u.ends_with("/ok")), "{loaded:?}");
     assert_eq!(missing, [format!("{base}/missing")]);
@@ -183,5 +196,93 @@ fn chrome_store_landing() -> Result<()> {
         }
     });
     assert!(ready, "Google didn't display a consent or store page");
+    Ok(())
+}
+
+// Public video, isolated profile. No sign-in, no interactions with consent dialogs.
+#[test]
+#[ignore = "requires network access to YouTube and its own event loop"]
+fn youtube_fullscreen() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut events = EventLoopBuilder::<Msg>::with_user_event()
+        .with_any_thread(true)
+        .build();
+    let window = WindowBuilder::new()
+        .with_visible(false)
+        .with_decorations(false)
+        .with_inner_size(LogicalSize::new(1100., 760.))
+        .build(&events)?;
+    let mut ctx = WebContext::new(Some(dir.path().join("shell")));
+    let shell = WebViewBuilder::new_with_web_context(&mut ctx)
+        .with_html("<html></html>")
+        .build_as_child(&window)?;
+    let mut app = App::new(window, shell, events.create_proxy(), dir.path().to_owned());
+    app.page(
+        1,
+        "https://www.youtube.com/watch?v=aqz-KE-bpKQ",
+        true,
+        false,
+    )?;
+    app.studio("media", 1, &json!({"cmd":"volume","value":0}))?;
+    app.active = 1;
+    app.layout();
+    let deadline = Instant::now() + Duration::from_secs(40);
+    let mut full = vec![];
+    events.run_return(|event, _, flow| {
+        if Instant::now() >= deadline {
+            *flow = ControlFlow::Exit;
+            return;
+        }
+        *flow = ControlFlow::WaitUntil(deadline);
+        match event {
+            Event::UserEvent(Msg::Ui(v)) if v["event"] == "load" && v["busy"] == false => {
+                let host = url::Url::parse(text(&v, "url"))
+                    .ok()
+                    .and_then(|u| u.host_str().map(str::to_owned));
+                eprintln!("Loaded host {host:?}");
+                if host.as_deref() != Some("www.youtube.com") {
+                    *flow = ControlFlow::Exit;
+                    return;
+                }
+                app.pages[&1]
+                    .evaluate_script(
+                        r#"
+                    const timer=setInterval(()=>{
+                      const button=document.querySelector('#movie_player .ytp-fullscreen-button');
+                      if(button && !button.disabled){
+                         clearInterval(timer);
+                         button.click();
+                      }
+                    },300);
+                "#,
+                    )
+                    .unwrap();
+            }
+            Event::UserEvent(Msg::Fullscreen(1, on)) => {
+                app.fullscreen(on.then_some(1));
+                full.push(on);
+                if on {
+                    assert!(app.window.fullscreen().is_some());
+                    let rect = app.pages[&1].bounds().unwrap();
+                    assert_eq!(
+                        rect.position.to_physical::<i32>(app.window.scale_factor()),
+                        tao::dpi::PhysicalPosition::new(0, 0)
+                    );
+                    assert_eq!(
+                        rect.size.to_physical::<u32>(app.window.scale_factor()),
+                        app.window.inner_size()
+                    );
+                    app.pages[&1]
+                        .evaluate_script("setTimeout(()=>document.exitFullscreen(),350)")
+                        .unwrap();
+                } else {
+                    assert!(app.window.fullscreen().is_none());
+                    *flow = ControlFlow::Exit;
+                }
+            }
+            _ => {}
+        }
+    });
+    assert_eq!(full, [true, false]);
     Ok(())
 }

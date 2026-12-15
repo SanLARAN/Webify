@@ -6,8 +6,10 @@ mod justify;
 mod migration;
 mod otp;
 mod pins;
+mod session;
 mod studio;
 mod update;
+mod weather;
 const CHROME: u64 = 900000000;
 mod profile;
 mod transfer;
@@ -33,6 +35,7 @@ use wry::{NewWindowResponse, WebContext, WebView, WebViewBuilder, WebViewBuilder
 
 enum Msg {
     Command(Value),
+    Fullscreen(u64, bool),
     Upgrade(Vec<u8>),
 
     Waiting(String, std::net::TcpStream),
@@ -66,6 +69,8 @@ fn asset(path: &str) -> (&'static str, &'static [u8]) {
         "/access.js" => ("text/javascript", include_bytes!("../ui/access.js")),
         "/access.css" => ("text/css", include_bytes!("../ui/access.css")),
         "/captions.js" => ("text/javascript", include_bytes!("../ui/captions.js")),
+        "/home.js" => ("text/javascript", include_bytes!("../ui/home.js")),
+        "/home.css" => ("text/css", include_bytes!("../ui/home.css")),
         "/studio.js" => ("text/javascript", include_bytes!("../ui/studio.js")),
         "/island.css" => ("text/css", include_bytes!("../ui/island.css")),
         "/studio.css" => ("text/css", include_bytes!("../ui/studio.css")),
@@ -78,6 +83,7 @@ struct App {
     shell: WebView,
     tools: studio::Tools,
 
+    fullscreen: Option<u64>,
     chrome: bool,
     link: Option<justify::Link>,
     remembered: Option<Value>,
@@ -101,10 +107,67 @@ struct App {
     pending: Option<extensions::Package>,
 }
 impl App {
+    fn new(window: Window, shell: WebView, proxy: Proxy, root: PathBuf) -> Self {
+        Self {
+            shell,
+            tools: Default::default(),
+
+            fullscreen: None,
+            chrome: false,
+            link: None,
+            remembered: None,
+            window,
+            proxy,
+            pages: HashMap::new(),
+            active: 0,
+            covered: false,
+            passwords: false,
+            pinterest: true,
+            normal_views: Default::default(),
+            left: 272,
+            normal: WebContext::new(Some(root.join("Default"))),
+            private: WebContext::new(Some(root.join("Private"))),
+            root,
+            auth: Default::default(),
+            pending: None,
+            servers: vec![],
+            tunnel: None,
+            bypass: String::new(),
+            offline: false,
+        }
+    }
+
     fn emit(&self, v: Value) {
         let _ = self
             .shell
             .evaluate_script(&format!("window.receive?.({v})"));
+    }
+    fn fullscreen(&mut self, next: Option<u64>) {
+        if self.fullscreen == next {
+            return;
+        }
+        if let Some(id) = next {
+            if self.covered
+                || (self.active != id && self.tools.peer != Some(id))
+                || !self.pages.contains_key(&id)
+            {
+                return;
+            }
+            self.tools.dismiss();
+        } else if let Some(view) = self.fullscreen.and_then(|id| self.pages.get(&id)) {
+            let _ = view.evaluate_script(
+                "if(document.fullscreenElement) document.exitFullscreen().catch(()=>{});",
+            );
+        }
+        self.fullscreen = next;
+        self.emit(json!({"event":"fullscreen","on":next.is_some()}));
+        self.window.set_fullscreen(
+            next.map(|_| tao::window::Fullscreen::Borderless(self.window.current_monitor())),
+        );
+        self.layout();
+        if let Some(view) = next.and_then(|id| self.pages.get(&id)) {
+            let _ = view.focus();
+        }
     }
     fn layout(&self) {
         let selected = (!self.covered)
@@ -113,6 +176,13 @@ impl App {
             .filter(|_| self.active != 0);
         let _ = self.shell.set_bounds(bounds(&self.window, 0, 0));
         for (&id, v) in &self.pages {
+            if let Some(full) = self.fullscreen {
+                if full == id {
+                    let _ = v.set_bounds(bounds(&self.window, 0, 0));
+                }
+                let _ = v.set_visible(full == id);
+                continue;
+            }
             let show = if id == CHROME {
                 self.covered && self.chrome
             } else {
@@ -176,6 +246,7 @@ impl App {
         Ok(())
     }
     fn switch(&mut self, t: Option<tunnel::Tunnel>, name: &str) {
+        self.fullscreen(None);
         self.pages.retain(|id, _| *id == 0);
         self.normal_views.retain(|id| *id == 0);
         self.tools.reset();
@@ -210,6 +281,9 @@ impl App {
             let work = || -> Result<Msg> {
                 let op = text(&v, "op");
                 let data = match op {
+                    "weather" => {
+                        json!({"event":"weather","token":v["token"],"data":weather::current(&v,port).ok()})
+                    }
                     "downloadPins" => pins::download(&v, port)?,
                     "checkVersion" => match update::check() {
                         Ok(mut result) => {
@@ -315,7 +389,20 @@ impl App {
         let op = text(&v, "op");
         let id = v["id"].as_u64().unwrap_or_default();
         let file = self.root.join("preferences.json");
+        if self.fullscreen.is_some()
+            && (op == "open"
+                || op == "show" && (self.fullscreen != Some(id) || v["cover"] == true)
+                || op == "close" && self.fullscreen == Some(id))
+        {
+            self.fullscreen(None);
+        }
         match op {
+            "weather" if self.offline => self.emit(json!({"event":"weather","token":v["token"]})),
+            "session" if self.tunnel.is_none() && !self.offline => {
+                session::save(&self.root, &v["tabs"])?
+            }
+            "session" => (),
+            "card" if self.fullscreen.is_some() => (),
             "justify" => {
                 ensure!(self.remembered.is_none(), "Профиль уже сохранён");
                 self.link = Some(justify::begin(self.proxy.clone(), false)?);
@@ -351,7 +438,8 @@ impl App {
                 let stored = profile::load(&self.root);
                 let damaged = stored.is_err();
                 self.remembered = stored.unwrap_or_default();
-                self.emit(json!({"event":"init","prefs":prefs,"justify":justify,"user":self.remembered,"damaged":damaged}));
+                let session = session::load(&self.root).unwrap_or_default();
+                self.emit(json!({"event":"init","session":session,"prefs":prefs,"justify":justify,"user":self.remembered,"damaged":damaged}));
                 self.window.set_visible(true);
                 self.window.set_focus();
             }
@@ -576,32 +664,7 @@ fn run() -> Result<()> {
         .build_as_child(&window)?;
     browser::keys(&shell, proxy.clone())?;
 
-    let mut app = App {
-        shell,
-        tools: Default::default(),
-
-        chrome: false,
-        link: None,
-        remembered: None,
-        window,
-        proxy,
-        pages: HashMap::new(),
-        active: 0,
-        covered: false,
-        passwords: false,
-        pinterest: true,
-        normal_views: Default::default(),
-        left: 272,
-        normal: WebContext::new(Some(root.join("Default"))),
-        private: WebContext::new(Some(root.join("Private"))),
-        root,
-        auth: Default::default(),
-        pending: None,
-        servers: vec![],
-        tunnel: None,
-        bypass: String::new(),
-        offline: false,
-    };
+    let mut app = App::new(window, shell, proxy, root);
     events.run(move |event, _, flow| {
         if matches!(*flow, ControlFlow::Exit) {
             app.tunnel.take();
@@ -620,6 +683,9 @@ fn run() -> Result<()> {
                 ..
             } => app.layout(),
             Event::UserEvent(msg) => match msg {
+                Msg::Fullscreen(id,on) => {
+                    if on || app.fullscreen==Some(id) {app.fullscreen(on.then_some(id));}
+                }
                 Msg::Upgrade(exe)=>{
  match std::env::current_exe().map_err(anyhow::Error::from).and_then(|p|update::install(&p,&exe)){
  Ok(())=>app.emit(json!({"event":"updated"})), Err(e)=>app.emit(json!({"error":format!("Не удалось заменить файл. {e}")}))
@@ -685,6 +751,7 @@ fn run() -> Result<()> {
             && let Some(t) = app.tunnel.as_mut()
         {
             if t.stopped() {
+                app.fullscreen(None);
                 app.tools.reset();
                 app.offline = true;
                 app.pages.retain(|id, _| *id == 0);

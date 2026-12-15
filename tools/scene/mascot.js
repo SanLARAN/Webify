@@ -1,5 +1,6 @@
 import './wave.js';
 import './intro.js';
+import './resume.js';
 import './glyph.ts';
 import './island.js';
 import { yste } from './character.js';
@@ -68,7 +69,10 @@ function create() {
     hands.forEach((g, i) => {
       const a = Math.min(1, Math.max(0, (t - 0.06 - i * 0.085) * 2.65));
       g.scale.setScalar(1 - (1 - a) ** 3);
-      g.position.y = sill + 0.06 * Math.sin(a * Math.PI);
+      const wave =
+        motion && i === 0 ? Math.sin(Math.PI * Math.min(1, Math.max(0, ms / 1000 - tap) / 1.25)) : 0;
+      g.position.y = sill + 0.06 * Math.sin(a * Math.PI) + wave * 0.36;
+      g.rotation.z = wave * Math.sin(ms * 0.017) * 0.52;
     });
     renderer.render(scene, camera);
   }

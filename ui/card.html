@@ -179,6 +179,25 @@
     #loudness:focus:not(:focus-visible) {
       outline: none;
     }
+    .slider main {
+      padding: 7px 12px;
+      border-radius: 16px;
+      transform-origin: top center;
+    }
+    .slider header,
+    .slider #controls > :not(#mix),
+    .slider #mute {
+      display: none;
+    }
+    .slider #mix {
+      margin: 0;
+      padding: 0 3px;
+      gap: 12px;
+      background: none;
+    }
+    .slider #loudness {
+      margin: 0;
+    }
   </style>
   <main>
     <header><b></b><button id="close" aria-label="Закрыть">×</button></header>
@@ -233,7 +252,10 @@
       ) {
         $('main').animate(
           [
-            { opacity: 0, transform: 'translateX(-10px) scale(.96)' },
+            {
+              opacity: 0,
+              transform: live?.slider ? 'translateY(-6px) scale(.96)' : 'translateX(-10px) scale(.96)',
+            },
             { opacity: 1, transform: 'none' },
           ],
           { duration: 285, easing: 'cubic-bezier(.18,.8,.25,1)' },
@@ -243,13 +265,14 @@
       current = live;
       confirming = false;
       picking = false;
-      document.body.className = live ? 'live' : update ? 'update' : '';
+      document.body.className = live ? (live.slider ? 'live slider' : 'live') : update ? 'update' : '';
       $('b').textContent = title;
       $('small').textContent = detail;
       let box = $('#scene');
       box.textContent = '✳';
       if (live) {
         level(live.volume);
+        if (live.slider) $('#loudness').focus();
         $('#network').className = '';
         $('#network span').style.display = '';
         $('#network em').textContent = detail;

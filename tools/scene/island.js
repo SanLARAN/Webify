@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { coastline, engraving } from './shore.js';
 import { holiday } from './holiday.js';
+import { sky } from './sky.js';
 import { palm } from './palm.js';
 
 const canvas = document.getElementById('island');
@@ -34,7 +35,7 @@ function create() {
   sun.shadow.normalBias = 0.74;
   sun.shadow.bias = -0.00032;
   const shadow = new T.Mesh(
-    new T.PlaneGeometry(1040, 780),
+    new T.PlaneGeometry(2200, 1800),
     new T.ShadowMaterial({ opacity: 0.34, color: 0x472732 }),
   );
   shadow.position.z = 12;
@@ -47,11 +48,20 @@ function create() {
     if (active) redraw();
   });
   const sway = palm(scene);
+  const skyLight = sky(scene, camera, sun, ambient, plane, model, shadow);
+  window.addEventListener('webify-climate', (e) => {
+    skyLight.refresh(e.detail);
+    redraw();
+  });
   let scale = 1,
     last = 0,
     previous = 0,
     wave = 0;
   let time = 0;
+  const target = document.getElementById('petIsland');
+  target.onclick = () => {
+    if (moving) model.react(time);
+  };
   function size() {
     const bounds = canvas.getBoundingClientRect();
     const card = center.getBoundingClientRect();
@@ -75,6 +85,7 @@ function create() {
     model.rig.visible = !document.body.classList.contains('noMascot');
     u.offset.value = model.rig.visible ? -144 : 0;
     text.refresh();
+    skyLight.refresh();
     if (!moving) for (const wave of u.ripples.value) wave.w = 0;
     previous = 0;
     last = 0;
@@ -82,10 +93,12 @@ function create() {
   }
   function splash(e, click) {
     const stamp = performance.now();
-    if (!click && stamp - last < 92) return;
+
     const r = canvas.getBoundingClientRect(),
       x = (e.clientX - r.left) / scale + camera.left,
       y = camera.top - (e.clientY - r.top) / scale;
+    if (model.rig.visible) model.look(x, y);
+    if (!click && stamp - last < 92) return;
     if (
       e.clientX < r.left ||
       e.clientY < r.top ||
@@ -103,8 +116,9 @@ function create() {
     if (moving && previous) time += Math.min(0.1, (now - previous) / 1000);
     previous = now;
     u.seconds.value = time;
-    model.rest(time);
-    sway(time);
+    model.rest(time, moving);
+    skyLight.draw(time);
+    sway(time * (1 + 0.42 * skyLight.wind()));
     renderer.render(scene, camera);
     if (!lost && !canvas.classList.contains('ready')) canvas.classList.add('ready');
   }

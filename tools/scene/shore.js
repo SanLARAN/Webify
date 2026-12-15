@@ -128,6 +128,11 @@ export function engraving() {
 export function coastline(text) {
   const uniforms = {
     seconds: { value: 0 },
+    sky: { value: new T.Vector4() },
+    skySize: { value: new T.Vector2() },
+    spark: { value: 1 },
+    haze: { value: 0 },
+    flash: { value: 0 },
     reef: { value: reefTexture() },
     lettering: { value: text },
     offset: { value: -144 },
@@ -145,7 +150,9 @@ export function coastline(text) {
     fragmentShader: `
     varying vec2 world;
     uniform sampler2D reef,lettering;
-    uniform float seconds,offset;
+    uniform float seconds,offset,spark,haze,flash;
+    uniform vec4 sky;
+    uniform vec2 skySize;
     uniform vec4 ripples[7];
     float grains(vec2 p){
       vec3 h=fract(vec3(p.xyx)*.1031);
@@ -175,7 +182,17 @@ export function coastline(text) {
         col+=.32*light*(1.-dark);
         col+=.15*dust*(1.-core)*grit;
       }
-      return col;
+      vec3 dusk=col*vec3(1.,.794,.66)+vec3(.055,.014,.025);
+      // Moonlight picks up the lip of each groove. Firelight warms the nearby sand.
+      vec3 moon=col*vec3(.22,.255,.47)+vec3(.01,.005,.054);
+      if(abs(q.x)<232. && abs(q.y)<117.){
+        float cut=stroke(q);
+        moon+=vec3(.95,.83,.62)*cut+.12*stroke(q+vec2(-1.,1.));
+      }
+      moon+=vec3(1.,.43,.068)*spark*exp(-length(p-vec2(119.,208.))*.012);
+      col=mix(mix(col,dusk,sky.y),moon,sky.x);
+      col*=1.-sky.z*.19;
+      return mix(col,vec3(.76,.79,.87),haze*.38)+flash;
     }
     void main(){
       vec2 p=world;
@@ -190,12 +207,13 @@ export function coastline(text) {
       d+=39.*(n-.5)+12.*(noise(p*.015)-.5)+4.*(noise(p*.052)-.5);
       if(d < -20.){gl_FragColor=vec4(beach(p,d,n,grain),1.);return;}
 
-      vec2 drift=time*vec2(.014,.011);
+      vec2 drift=time*vec2(.014,.011)*(1.+sky.w*.48);
       vec2 uv=p*vec2(.0016,.0023);
       vec4 a=texture2D(reef,uv+drift);
       vec4 b=texture2D(reef,uv.yx*1.74-drift.yx+a.a*.042);
       vec4 c=texture2D(reef,uv*3.4+drift*2.+b.a*.041);
       vec2 slope=(a.rg-.5)*.51+(b.gr-.5)*.38+(c.rg-.5)*.22;
+      slope*=1.+sky.w*.31;
       float impact=0.;
       for(int i=0;i<7;i++){
         vec4 wave=ripples[i];
@@ -240,19 +258,43 @@ export function coastline(text) {
           color*=1.-fish*.39*smoothstep(18.,56.,d);
         }
       }
+      float foam=0., sea=1.;
       if(d<78.){
         float tide=sin(.011*p.x+.019*p.y+time*1.56+2.7*n)*6.;
         float shore=d+warp+tide;
         float froth=noise(p*.043+slope*.048+drift*.48);
         float lace=texture2D(reef,p*.012+drift*.46+slope*.021).b;
         float crest=abs(shore-2.-froth*6.);
-        float foam=(1.-smoothstep(2.,11.,crest))*(.32+froth*.79+lace*.63);
+        foam=(1.-smoothstep(2.,11.,crest))*(.32+froth*.79+lace*.63);
         float surf=sin(shore*.185+time*2.35+froth*1.1);
         foam+=smoothstep(.51,1.,surf)*smoothstep(1.,18.,shore)*(1.-smoothstep(22.,64.,shore))*(lace+.65*froth);
-        if(d<24.) color=mix(beach(p,d,n,grain),color,smoothstep(-4.,13.,shore));
-        color=mix(color,vec3(.94,1.,.98),clamp(foam,0.,1.));
+        sea=smoothstep(-4.,13.,shore);
       }
-      gl_FragColor=vec4(color,1.);
+      vec2 body=vec2(-min(skySize.x*.802,667.),skySize.y*.613);
+      vec2 rel=p-body;
+      float gold=exp(-abs(rel.x)*.0022-max(-rel.y,0.)*.0012);
+      float cloud=sky.z*(.66+.34*noise(p*.001+drift*.12));
+      float ripple=(slope.x*.8+slope.y*.2);
+      float angle=abs(rel.x+warp*1.7+ripple*45.)/(45.+abs(rel.y)*.14);
+      float ribbon=exp(-angle*angle)*exp(-abs(rel.y)*.0035)*(1.-smoothstep(18.,158.,rel.y));
+      float moonDist=length(rel+vec2(.8*warp,ripple*33.));
+      float disk=1.-smoothstep(27.,31.,moonDist);
+      float halo=exp(-.009*moonDist);
+      float glints=smoothstep(.02,.31,ripple+warp*.016);
+      float reflection=(disk*.98+halo*.41+ribbon*(glints*1.27+.05))*(1.-cloud*.91)*smoothstep(4.,38.,d);
+      vec3 night=color*vec3(.075,.178,.284)+vec3(.014,.014,.097);
+      night+=vec3(.65,.83,1.)*reflection+vec3(.22,.35,.55)*exp(-shine*280.)*(1.-cloud);
+      night+=vec3(.08,.38,.48)*impact;
+      vec3 evening=mix(vec3(.18,.086,.36),vec3(.98,.28,.23),gold);
+      evening+=color*vec3(.58,.19,.32)+vec3(.27,.12,.02)*(slope.x-slope.y);
+      evening+=vec3(1.,.66,.25)*reflection;
+      evening+=vec3(1.,.69,.34)*exp(-shine*240.)*.84;
+      color=mix(mix(color,evening,sky.y),night,sky.x);
+      color=mix(color,vec3(dot(color,vec3(.28,.54,.18)))*vec3(.82,.89,1.03),cloud*.64);
+      color=mix(color,vec3(.67,.74,.85),haze*.8)+flash;
+      if(sea<1.)color=mix(beach(p,d,n,grain),color,sea);
+      vec3 surfColor=mix(mix(vec3(.94,1.,.98),vec3(1.,.78,.65),sky.y),vec3(.35,.566,.79),sky.x);
+      gl_FragColor=vec4(mix(color,surfColor,clamp(foam,0.,1.)),1.);
     }`,
   });
   return new T.Mesh(new T.PlaneGeometry(1, 1), shader);

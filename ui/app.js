@@ -190,6 +190,7 @@ function colors() {
     : ['#8dbbff', '#c6a6ff', '#79e5bf', '#ff9eac'];
 }
 function toolbar() {
+  saveTabs();
   railTabs();
   if (!dragging?.ghost) $('#tabs').innerHTML = tabRows();
   $('#count').textContent = tabs.length;
@@ -239,7 +240,7 @@ function toolbar() {
       ? btn('pickLeft', 'Развернуть левую вкладку', 'back') +
         btn('pickRight', 'Развернуть правую вкладку', 'forward')
       : '') +
-    (active.url ? btn('media', 'Громкость, субтитры, мини-плеер и VPN', 'sound') : '') +
+    (active.url ? btn('media', 'Громкость вкладки', 'sound') : '') +
     (retry
       ? '<button class="again" data-act="retrySearch" title="Повторить поиск в другом сервисе">' +
         icon('search', 15) +
@@ -280,6 +281,11 @@ function select(t) {
   clearPreview();
   cancelDuo();
   active = t;
+  if (t.pending) {
+    t.pending = false;
+    t.busy = true;
+    post('open', { id: t.id, url: t.url, private: false, otp: prefs.otp });
+  }
   if (t.group) t.group.folded = false;
   document.body.classList.toggle('web', !!t.url);
   $('#url').blur();
@@ -433,7 +439,7 @@ function settings() {
       )
       .join(
         '',
-      )}</div><div class="box">${toggle('clock', 'Часы и дата')}${toggle('tiles', 'Быстрые ссылки')}${toggle('mascot', 'Маскот', 'На новой вкладке')}${toggle('pinterest', 'Pinterest', 'Чёрный интерфейс и выбор пинов по Alt + ЛКМ. Изменения действуют в новых вкладках.')}${toggle('motion', 'Плавные переходы')}${toggle('dense', 'Компактные вкладки')}${toggle('colorful', 'Цветные значки сайтов')}</div><h3>Вкладки и защита</h3><div class="box">${toggle('split', 'Две вкладки по щелчку колёсиком', 'Наведите мышь на одну из сторон, чтобы развернуть её.')}<label class="line">Задержка<select class="field" id="dwell">${[900, 1600, 3000, 5000].map((n) => '<option value="' + n + '" ' + (n === prefs.dwell ? 'selected' : '') + '>' + n / 1000 + ' с</option>').join('')}</select></label>${toggle('previews', 'Предпросмотр при наведении')}${toggle('adblock', 'Блокировать рекламу', 'Блокирует запросы к известным рекламным доменам. Обновите открытую страницу после изменения.')}</div><h3>Обновления</h3><div class="box">${toggle('updates', 'Проверять GitHub при запуске', 'Проверка через прямое подключение. Установка после подтверждения.')}${line('checkVersion', 'Проверить обновления', 'reload', 'v0.9.3')}</div><h3>Профиль и приватность</h3><div class="box">${line('import', 'Перенос данных', 'import')}${line('vault', 'Импортированные пароли', 'private')}${toggle('private', 'Приватные вкладки по умолчанию')}${toggle('passwords', 'Предлагать сохранять логины и пароли', 'Встроенный менеджер WebView2 в обычных вкладках. Отключение не удалит сохранённые данные.')}${toggle('otp', 'Коды из писем', 'Подстановка по нажатию в новых вкладках HTTPS.')}</div><h3>Поисковая система</h3>${searchChoices()}<div></div><small>Нажмите правой кнопкой на быструю ссылку, чтобы изменить или удалить её.</small>`,
+      )}</div><div class="box">${toggle('clock', 'Часы и дата')}${toggle('tiles', 'Быстрые ссылки')}${toggle('mascot', 'Маскот', 'На новой вкладке')}${toggle('pinterest', 'Pinterest', 'Чёрный интерфейс и выбор пинов по Alt + ЛКМ. Изменения действуют в новых вкладках.')}${toggle('motion', 'Плавные переходы')}${toggle('dense', 'Компактные вкладки')}${toggle('colorful', 'Цветные значки сайтов')}</div><h3>Вкладки и защита</h3><div class="box">${toggle('split', 'Две вкладки по щелчку колёсиком', 'Наведите мышь на одну из сторон, чтобы развернуть её.')}<label class="line">Задержка<select class="field" id="dwell">${[900, 1600, 3000, 5000].map((n) => '<option value="' + n + '" ' + (n === prefs.dwell ? 'selected' : '') + '>' + n / 1000 + ' с</option>').join('')}</select></label>${toggle('previews', 'Предпросмотр при наведении')}${toggle('adblock', 'Блокировать рекламу', 'Блокирует запросы к известным рекламным доменам. Обновите открытую страницу после изменения.')}</div><h3>Обновления</h3><div class="box">${toggle('updates', 'Проверять GitHub при запуске', 'Проверка через прямое подключение. Установка после подтверждения.')}${line('checkVersion', 'Проверить обновления', 'reload', 'v0.9.4')}</div><h3>Профиль и приватность</h3><div class="box">${line('import', 'Перенос данных', 'import')}${line('vault', 'Импортированные пароли', 'private')}${toggle('private', 'Приватные вкладки по умолчанию', 'После перезапуска можно восстановить только обычные вкладки.')}${toggle('passwords', 'Предлагать сохранять логины и пароли', 'Встроенный менеджер WebView2 в обычных вкладках. Отключение не удалит сохранённые данные.')}${toggle('otp', 'Коды из писем', 'Подстановка по нажатию в новых вкладках HTTPS.')}</div><h3>Поисковая система</h3>${searchChoices()}<div></div><small>Нажмите правой кнопкой на быструю ссылку, чтобы изменить или удалить её.</small>`,
     'wide',
   );
 }
@@ -464,7 +470,7 @@ function privacy() {
   dialog(
     'private',
     active.private ? 'Приватная вкладка' : 'Обычная вкладка',
-    `<p>Приватные вкладки используют отдельную сессию без расширений. Они не скрывают ваш IP от сайтов. Скачанные файлы и закладки сохраняются.</p><div class="box">${toggle('private', 'Приватные вкладки по умолчанию')}</div>${action('incognito', 'Открыть приватную вкладку', 'primary full')}${vpn ? '<p>Обычные вкладки доступны после отключения VPN.</p>' : action('regular', 'Открыть обычную вкладку', 'full')}`,
+    `<p>Приватные вкладки используют отдельную сессию без расширений и не восстанавливаются после выхода. Они не скрывают ваш IP от сайтов. Скачанные файлы и закладки сохраняются.</p><div class="box">${toggle('private', 'Приватные вкладки по умолчанию', 'После перезапуска можно восстановить только обычные вкладки.')}</div>${action('incognito', 'Открыть приватную вкладку', 'primary full')}${vpn ? '<p>Обычные вкладки доступны после отключения VPN.</p>' : action('regular', 'Открыть обычную вкладку', 'full')}`,
   );
 }
 function bookmarkList(history = false) {
@@ -529,6 +535,16 @@ function act(raw) {
     i = Number(arg),
     t = tabs.find((x) => x.id === i);
   switch (a) {
+    case 'weather':
+      return weatherPanel();
+    case 'locate':
+      return setWeather({ auto: true });
+    case 'weatherOff':
+      return setWeather(null);
+    case 'fresh':
+    case 'resumeTabs':
+      if (which === 'resume') answerResume(a === 'resumeTabs');
+      break;
     case 'savePins': {
       const seen = new Set(prefs.bookmarks.map((x) => x.url));
       let added = 0;
@@ -624,7 +640,7 @@ function act(raw) {
       customize({ photo: null });
       break;
     case 'media':
-      mediaPanel(t || active);
+      mediaPanel(t || active, t ? null : $('#actions [data-act="media"]'));
       break;
     case 'checkVersion':
       checkVersion(true);
@@ -673,6 +689,7 @@ function act(raw) {
       post(a);
       break;
     case 'hide':
+      if (which === 'resume') return;
       if (which === 'setup') return act('dismiss');
       if (returningToSetup && ['account', 'import', 'vault', 'link'].includes(which)) {
         if (which === 'link') post('cancelLink');
@@ -1140,6 +1157,17 @@ window.receive = (m) => {
   }
   let t = tabs.find((t) => t.id === m.id);
   switch (m.event) {
+    case 'fullscreen':
+      videoFullscreen = m.on;
+      if (m.on) {
+        clearTimeout(hoverTimer);
+        if (duo) duo.hover = null;
+        closeMixer();
+        clearPreview();
+      }
+      break;
+    case 'weather':
+      return acceptWeather(m.token, m.data);
     case 'mix':
       mixCommand(t, m);
       break;
@@ -1256,9 +1284,16 @@ window.receive = (m) => {
       clock();
       newTab();
       if (!prefs.done) setup(0);
+      else resumePrompt(m.session);
       if (native && prefs.updates) checkVersion(false);
+      const watchWeather = new MutationObserver(syncWeather);
+      watchWeather.observe(document.body, { attributes: true, attributeFilter: ['class', 'data-wall'] });
+      watchWeather.observe(panel, { attributes: true, attributeFilter: ['open'] });
+      document.addEventListener('visibilitychange', syncWeather);
+      syncWeather();
       break;
     case 'key':
+      if (which === 'resume') break;
       if (which === 'store') {
         if (m.cmd === 'close') hide();
         if (marketTab === 'chrome' && m.cmd === 'reload') act('google:reload');
@@ -1369,6 +1404,8 @@ window.receive = (m) => {
       if (m.event === 'vpn') vpn = m.name;
       offline = m.event === 'offline';
       snapshots.clear();
+      weatherToken++;
+      nextWeather = 0;
       tabs = [];
       closed = [];
       hide();

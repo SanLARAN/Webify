@@ -235,6 +235,20 @@ pub fn create(context: &mut WebContext, opts: PageOptions) -> Result<WebView> {
         // NavigationCompleted is for the main frame, unlike WebResourceResponseReceived.
         // Never replace a page because a thumbnail, iframe or API request returned 404.
         if id != 0 && id != crate::CHROME {
+            let fullscreen = proxy.clone();
+            let changed = webview2_com::ContainsFullScreenElementChangedEventHandler::create(
+                Box::new(move |wv, _| {
+                    if let Some(wv) = wv {
+                        let mut enabled = Default::default();
+                        wv.ContainsFullScreenElement(&mut enabled)?;
+                        let _ =
+                            fullscreen.send_event(crate::Msg::Fullscreen(id, enabled.as_bool()));
+                    }
+                    Ok(())
+                }),
+            );
+            view.webview()
+                .add_ContainsFullScreenElementChanged(&changed, &mut 0)?;
             let on_complete = NavigationCompletedEventHandler::create(Box::new(move |wv, args| {
                 if let (Some(wv), Some(args)) = (wv, args) {
                     let mut code = 0;

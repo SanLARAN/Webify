@@ -38,6 +38,14 @@ const { pathToFileURL } = require('node:url');
     await p.evaluate(() => {
       prefs.dwell = 200;
       receive({ event: 'pane-enter', id: 1 });
+      receive({ event: 'fullscreen', on: true });
+      receive({ event: 'pane-enter', id: 2 });
+    });
+    await p.waitForTimeout(340);
+    assert.ok(await p.evaluate(() => duo?.ratio === 0.5));
+    await p.evaluate(() => {
+      receive({ event: 'fullscreen', on: false });
+      receive({ event: 'pane-enter', id: 1 });
       receive({ event: 'pane-leave', id: 1 });
       receive({ event: 'pane-enter', id: 2 });
     });

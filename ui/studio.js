@@ -1,4 +1,5 @@
-let duo = null,
+let videoFullscreen = false,
+  duo = null,
   hoverTimer,
   previewToken = 0,
   previewId,
@@ -173,7 +174,7 @@ function openPair(source, url) {
   animateDuo(0.5);
 }
 function paneHover(t, enter) {
-  if (mediaId || !duo || duo.finishing || ![duo.left, duo.right].includes(t)) return;
+  if (videoFullscreen || mediaId || !duo || duo.finishing || ![duo.left, duo.right].includes(t)) return;
   if (!enter && duo.hover !== t) return;
   clearTimeout(hoverTimer);
   duo.hover = enter ? t : null;
@@ -256,7 +257,7 @@ function closeMixer() {
   mixSequence++;
   post('card', { hide: true });
 }
-function mediaPanel(t) {
+function mediaPanel(t, anchor) {
   if (!t?.url) return;
   clearPreview();
   clearTimeout(hoverTimer);
@@ -264,6 +265,14 @@ function mediaPanel(t) {
   const r = el?.getBoundingClientRect();
   const y = r && r.top > 0 && r.top < innerHeight ? r.top - 8 : 65;
   mediaId = t.id;
+  if (anchor) {
+    const rect = anchor.getBoundingClientRect();
+    return post('card', {
+      x: rect.left + (rect.width - 224) / 2,
+      y: rect.bottom + 6,
+      live: { id: t.id, seq: ++mixSequence, volume: t.volume ?? 100, slider: true },
+    });
+  }
   post('card', {
     title: t.title,
     y,

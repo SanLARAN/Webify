@@ -270,8 +270,17 @@ impl App {
                     return Ok(());
                 }
                 let live = v["live"].is_object();
-                let width = if live { 268. } else { 296. };
-                let height = if live {
+                let slider = live && v["live"]["slider"] == true;
+                let width = if slider {
+                    224.
+                } else if live {
+                    268.
+                } else {
+                    296.
+                };
+                let height = if slider {
+                    52.
+                } else if live {
                     180.
                 } else if v["update"] == true {
                     126.
@@ -288,7 +297,23 @@ impl App {
                     .unwrap_or(80.)
                     .clamp(4., (h - height - 6.).max(4.));
                 let rect = Rect {
-                    position: LogicalPosition::new(self.left as f64 + 5., y).into(),
+                    position: LogicalPosition::new(
+                        if slider {
+                            let w = self
+                                .window
+                                .inner_size()
+                                .to_logical::<f64>(self.window.scale_factor())
+                                .width;
+                            v["x"]
+                                .as_f64()
+                                .unwrap_or(12.)
+                                .clamp(6., (w - width - 6.).max(6.))
+                        } else {
+                            self.left as f64 + 5.
+                        },
+                        y,
+                    )
+                    .into(),
                     size: LogicalSize::new(width, height).into(),
                 };
                 let data = json!([

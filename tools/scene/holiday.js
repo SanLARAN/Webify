@@ -35,6 +35,7 @@ export function holiday(root, redraw) {
         0.64,
       );
   }
+  const limbs = [];
   // A short-sleeve surf suit, aqua piping and an embroidered sun.
   for (const s of [-1, 1]) {
     const knee = [s * 13, -76, 24 + s * 4],
@@ -46,8 +47,16 @@ export function holiday(root, redraw) {
     branch(blue, [s * 12, -36, 23], [s * 14, -63, 23], 15, 13);
     branch(aqua, [s * 14, -58, 23], [s * 14, -62, 23], 13.8);
     const elbow = [s * 46, 7, 23];
-    branch(skin, elbow, [s * 44, 39, 23], 8, 7);
-    oval(skin, ...elbow, 8, 9, 8);
+    const arm = new T.Group();
+    rig.add(arm);
+    arm.position.set(...elbow);
+    const hand = shapes(arm);
+    hand.branch(skin, [0, 0, 0], [s * 3, 32, 1], 8, 6);
+    hand.oval(skin, 0, 0, 0, 8, 9, 8);
+    hand.oval(skin, s * 3, 35, 1, 8, 10, 6);
+    hand.oval(skin, -s * 4, 32, 2, 4, 5, 4);
+    hand.finish();
+    limbs.push(arm);
     branch(blue, [s * 16, -4, 23], [s * 36, 3, 23], 14, 11);
     branch(skin, [s * 36, 3, 23], elbow, 9, 8);
     branch(aqua, [s * 32, 1, 23], [s * 36, 3, 23], 12);
@@ -78,13 +87,61 @@ export function holiday(root, redraw) {
   }
   flower.oval(0xffc13b, -0.51, 0.47, 0.46, 0.057, 0.057, 0.04);
   flower.finish();
+  const hearts = Array.from({ length: 3 }, (_, i) => {
+    const shape = new T.Shape();
+    shape.moveTo(0, -7);
+    shape.bezierCurveTo(-17, 5, -4, 12, 0, 5);
+    shape.bezierCurveTo(4, 12, 17, 5, 0, -7);
+    const heart = new T.Mesh(
+      new T.ExtrudeGeometry(shape, { depth: 2, bevelSegments: 2, bevelSize: 0.6, bevelThickness: 1 }),
+      new T.MeshBasicMaterial({ color: [0xff6682, 0xffc583, 0xff92ae][i] }),
+    );
+    root.add(heart);
+    return heart;
+  });
+  let tx = 0,
+    ty = 0,
+    x = 0,
+    y = 0,
+    tapped = -10;
+  const local = new T.Vector3();
   return {
     rig,
-    rest(time) {
+    react(t) {
+      tapped = t;
+    },
+    look(px, py) {
+      rig.worldToLocal(local.set(px, py, 0));
+      tx = Math.tanh(local.x / 165);
+      ty = Math.tanh((local.y - 48) / 160);
+    },
+    rest(time, moving) {
+      if (!moving) {
+        tx = ty = x = y = 0;
+        tapped = -10;
+      }
+      x += (tx - x) * 0.13;
+      y += (ty - y) * 0.13;
+      const t = time - tapped;
+      const hello = Math.sin(Math.PI * Math.min(1, t / 1.76));
+      const idle = 0.04 * Math.sin(time * 1.77);
+      limbs.forEach((arm, i) => {
+        const wave = i === 0 ? hello : 0;
+        arm.rotation.x = 0.15 + wave * 0.68;
+        arm.rotation.z = (i ? -1 : 1) * (0.18 + idle + wave * (1.17 + 0.49 * Math.sin(t * 15)));
+      });
+      hearts.forEach((m, i) => {
+        const progress = (t - i * 0.22) / 1.32;
+        m.visible = progress > 0 && progress < 1;
+        if (!m.visible) return;
+        m.position.set(223 + 18 * i + 8 * Math.sin(6 * progress + i), 184 + progress * 79, 122);
+        m.rotation.set(0, 0.63 * Math.sin(progress * 6), 0.21 * Math.sin(progress * 5 + i));
+        m.scale.setScalar(Math.sin(Math.PI * progress) ** 0.55 * (i === 0 ? 1.52 : 1.04));
+      });
       head.rotation.set(
-        0.018 * Math.sin(time * 1.65),
-        -0.06 + 0.055 * Math.sin(0.63 * time),
-        0.08 + 0.029 * Math.sin(0.87 * time),
+        0.018 * Math.sin(time * 1.65) - y * 0.17 + hello * 0.14 * Math.sin(t * 9),
+        -0.06 + 0.055 * Math.sin(0.63 * time) + x * 0.19,
+        0.08 + 0.029 * Math.sin(0.87 * time) + hello * 0.21,
       );
       head.position.y = 48 + 1.15 * Math.sin(1.7 * time);
     },
