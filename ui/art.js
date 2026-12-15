@@ -6,6 +6,7 @@ const palettes = [
   ['Графит', '#050505', '#191919', '#737373'],
   ['Мои обои'],
   ['Глифы', '#0b0b12', '#201e33', '#968bea'],
+  ['Остров', '#025275', '#16b9be', '#f7d997'],
 ];
 function landscape(index) {
   document.body.dataset.wall = String(index);

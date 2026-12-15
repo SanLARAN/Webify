@@ -67,6 +67,7 @@ fn asset(path: &str) -> (&'static str, &'static [u8]) {
         "/access.css" => ("text/css", include_bytes!("../ui/access.css")),
         "/captions.js" => ("text/javascript", include_bytes!("../ui/captions.js")),
         "/studio.js" => ("text/javascript", include_bytes!("../ui/studio.js")),
+        "/island.css" => ("text/css", include_bytes!("../ui/island.css")),
         "/studio.css" => ("text/css", include_bytes!("../ui/studio.css")),
         "/app.js" => ("text/javascript", include_bytes!("../ui/app.js")),
         _ => ("text/plain", b""),

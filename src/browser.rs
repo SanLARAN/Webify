@@ -16,6 +16,44 @@ use wry::{
     WebViewBuilderExtWindows, WebViewExtWindows,
 };
 
+// Consent is a separate Google origin. Check every redirect, including the return URL.
+fn store_navigation(raw: &str) -> bool {
+    url::Url::parse(raw).is_ok_and(|url| {
+        url.scheme() == "https"
+            && url.username().is_empty()
+            && url.password().is_none()
+            && url.port().is_none()
+            && matches!(
+                url.host_str(),
+                Some("chromewebstore.google.com" | "consent.google.com")
+            )
+    })
+}
+
+#[test]
+fn store_consent_round_trip() {
+    for url in [
+        "https://chromewebstore.google.com/category/extensions",
+        "https://consent.google.com/m?continue=https%3A%2F%2Fchromewebstore.google.com%2F",
+        "https://consent.google.com/save",
+        "https://chromewebstore.google.com/search/reader?hl=ru",
+    ] {
+        assert!(store_navigation(url), "{url}");
+    }
+    for url in [
+        "http://consent.google.com/",
+        "https://consent.google.com:444/",
+        "https://consent.google.com.example.org/",
+        "https://consent.google.com@example.org/",
+        "https://example.org@chromewebstore.google.com/",
+        "https://www.google.com/",
+        "https://example.org/?continue=https://chromewebstore.google.com/",
+        "about:blank",
+    ] {
+        assert!(!store_navigation(url), "{url}");
+    }
+}
+
 pub const BAR: u32 = 62;
 pub fn bounds(win: &Window, top: u32, left: u32) -> Rect {
     let size = win.inner_size();
@@ -120,7 +158,7 @@ pub fn create(context: &mut WebContext, opts: PageOptions) -> Result<WebView> {
         .with_bounds(bounds(window, BAR, 272))
         .with_navigation_handler(move |s| {
             if id == crate::CHROME {
-                let allowed=s.starts_with("https://chromewebstore.google.com/");
+                let allowed = store_navigation(&s);
                 if !allowed {send(&status,json!({"event":"refused","id":id,"host":url::Url::parse(&s).ok().and_then(|u|u.host_str().map(str::to_owned))}));}
                 allowed
             } else {

@@ -1,6 +1,7 @@
 import './wave.js';
 import './intro.js';
 import './glyph.ts';
+import './island.js';
 import { yste } from './character.js';
 import './lost.js';
 import * as T from 'three';
@@ -74,6 +75,7 @@ function create() {
   function sync() {
     const show =
       document.body.classList.contains('mono') &&
+      document.body.dataset.wall !== '7' &&
       !document.body.classList.contains('web') &&
       !document.hidden &&
       !document.querySelector('#panel').open &&
@@ -88,7 +90,10 @@ function create() {
   }
   const observer = new MutationObserver(sync);
   for (const node of [document.body, document.documentElement, document.querySelector('#panel')])
-    observer.observe(node, { attributes: true, attributeFilter: ['class', 'data-motion', 'open'] });
+    observer.observe(node, {
+      attributes: true,
+      attributeFilter: ['class', 'data-wall', 'data-motion', 'open'],
+    });
   document.addEventListener('visibilitychange', sync);
   reduce.addEventListener('change', sync);
   sync();

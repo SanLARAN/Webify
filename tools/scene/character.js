@@ -1,19 +1,19 @@
 import * as T from 'three';
 import model from '../../ui/yste.bin';
 import texture from '../../ui/yste.png';
-export function yste(scene, onLoad) {
+export function yste(scene, onLoad, headOnly = false) {
   const map = new T.TextureLoader().load(texture, () => {
     onLoad();
   });
   map.colorSpace = T.SRGBColorSpace;
   const body = new T.Group();
-  scene.add(body);
+  if (!headOnly) scene.add(body);
   const head = new T.Group();
   head.position.y = 1.73;
   body.add(head);
   const data = new Float32Array(model.buffer, model.byteOffset, model.byteLength / 4);
   for (const outline of [0, 1])
-    for (const part of [head, body]) {
+    for (const part of headOnly ? [head] : [head, body]) {
       const p = [],
         uv = [];
       for (let i = 0; i < data.length; i += 7) {
@@ -29,6 +29,8 @@ export function yste(scene, onLoad) {
       g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
       part.add(new T.Mesh(g, new T.MeshBasicMaterial(outline ? { color: 0x15151c } : { map })));
     }
+
+  if (headOnly) return { head };
 
   // The original mesh has closed sleeves. Small separate hands overlap the ledge.
 

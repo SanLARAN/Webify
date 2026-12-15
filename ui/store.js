@@ -91,7 +91,7 @@ function store() {
   const googleView = () => `<form id="chromeSearch">
  ${btn('google:back', 'Назад', 'back')}${btn('google:forward', 'Вперёд', 'forward')}${btn('google:reload', 'Обновить', 'reload')}${btn('google:home', 'Каталог', 'home')}
  <input name="query" placeholder="Поиск в Chrome Web Store" aria-label="Поиск в Chrome Web Store" maxlength="160"><button class="btn">Найти</button>${imports}</form>
- <small id="heading">chromewebstore.google.com　 /　 Для установки в Webify выберите ZIP или папку с manifest.json (MV3).</small>`;
+ <small id="heading"><span id="storeHost">chromewebstore.google.com</span>　 /　 Для установки в Webify выберите ZIP или папку с manifest.json (MV3).</small>`;
   const search = `<form id="storeSearch">${icon('search', 21)}<input type="search" id="marketTerm" maxlength="80" placeholder="Поиск расширений" aria-label="Поиск расширений" value="${esc(marketQuery)}"><button type="submit" class="btn primary">Найти</button></form>
  <div class="marketLine"><div class="filters">${['Все', 'Чтение', 'Интерфейс', 'Сообщество'].map((c) => action('category:' + c, c)).join('')}</div>${action('submit', 'Опубликовать ↗', 'primary')}</div>
  <div id="results" aria-live="polite"></div>`;
