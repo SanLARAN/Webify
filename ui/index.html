@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'"
+    />
+    <title>Webify</title>
+    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="store.css" />
+    <link rel="stylesheet" href="access.css" />
+    <link rel="stylesheet" href="revamp.css" />
+    <link rel="stylesheet" href="studio.css" />
+  </head>
+  <body>
+    <aside id="rail">
+      <nav id="dock"></nav>
+      <nav id="railTabs" aria-label="Вкладки"></nav>
+      <button id="releaseStar" data-act="release" hidden aria-label="Доступно обновление"></button>
+      <div id="railSettings"></div>
+    </aside>
+    <aside id="side">
+      <div id="strip">
+        <b class="stripName">Webify</b>
+        <div id="drag"></div>
+        <div id="collapse"></div>
+      </div>
+      <button id="identity" data-act="account"></button>
+      <div class="group" id="library"></div>
+      <div class="group">
+        <div class="label">Вкладки <span id="count"></span></div>
+        <div id="tabs"></div>
+        <div id="addTab"></div>
+      </div>
+      <div id="bottom"></div>
+    </aside>
+    <header>
+      <div id="bar">
+        <div id="nav"></div>
+        <form id="address">
+          <button type="submit" hidden aria-label="Перейти"></button> <span id="scheme"></span
+          ><input
+            id="url"
+            aria-label="Адрес или поисковый запрос"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="Поиск или адрес сайта"
+          /><span id="star"></span>
+        </form>
+        <div id="actions"></div>
+        <div id="windowDrag"></div>
+        <div id="win"></div>
+      </div>
+    </header>
+    <main>
+      <canvas id="scene"></canvas>
+      <div id="coveredSite"></div>
+      <div id="home">
+        <div id="mast">
+          <button data-act="logo" class="brand">
+            <svg viewBox="0 0 32 32" width="26" height="26">
+              <path d="M16 1v30M1 16h30M5 5l22 22M27 5 5 27" stroke="currentColor" stroke-width="2.4" /></svg
+            >Webify</button
+          ><button id="mode" data-act="private"></button>
+        </div>
+        <section id="center">
+          <div id="composition">
+            <div id="hero">
+              <div id="date"></div>
+              <time id="clock"></time>
+              <div id="hello">Новая вкладка</div>
+            </div>
+            <div id="orbit"><canvas id="companion" aria-label="Маскот Webify"></canvas></div>
+            <form id="search">
+              <button type="button" data-act="engines" id="engine" title="Поисковая система"></button>
+              <input
+                id="query"
+                aria-label="Поиск в интернете"
+                placeholder="Найти в интернете или ввести адрес"
+                autocomplete="off"
+                spellcheck="false"
+              />
+              <button type="submit" id="submit" aria-label="Искать"></button>
+            </form>
+          </div>
+          <div id="favorites"></div>
+        </section>
+        <div id="welcome"></div>
+        <footer>
+          <button data-act="wall" id="caption"></button><button data-act="settings" id="custom"></button>
+        </footer>
+      </div>
+      <section id="notFound" aria-labelledby="missingTitle" hidden>
+        <div class="lostArt">
+          <canvas id="lostCanvas" aria-label="Yste выглядывает из нуля в числе 404"></canvas>
+          <div class="lostFallback">404</div>
+        </div>
+        <h1 id="missingTitle">Страница не найдена</h1>
+        <p>Проверьте адрес или попробуйте ещё раз.</p>
+        <div class="lostActions">
+          <button id="lostBack"></button>
+          <button data-act="reload">Обновить</button>
+        </div>
+        <button class="original" data-act="original">Показать ответ сайта ↗</button>
+      </section>
+    </main>
+    <div id="providers" popover="auto"></div>
+    <input hidden type="file" id="photo" accept="image/jpeg,image/png,image/webp" />
+    <dialog id="panel" aria-labelledby="heading"></dialog>
+    <div id="toast" role="status"></div>
+    <script src="art.js"></script>
+    <script src="workspace.js"></script>
+    <script src="store.js"></script>
+    <script src="access.js"></script>
+    <script src="start.js"></script>
+    <script src="studio.js"></script>
+    <script src="app.js"></script>
+    <script defer src="mascot.js"></script>
+  </body>
+</html>

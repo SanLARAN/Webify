@@ -1,0 +1,10 @@
+* text=auto
+*.bin binary
+*.pub binary
+*.png binary
+*.fbx binary
+*.js text eol=lf
+*.css text eol=lf
+*.html text eol=lf
+*.rs text eol=lf
+*.md text eol=lf

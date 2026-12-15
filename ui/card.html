@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="ru">
+  <meta charset="utf-8" /><meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; script-src 'unsafe-inline';style-src 'unsafe-inline';img-src data:"
+  />
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: #fafafa;
+      font:
+        13px 'Segoe UI',
+        sans-serif;
+      overflow: hidden;
+      user-select: none;
+      background: transparent;
+    }
+    main {
+      padding: 12px 13px;
+      border: 1px solid #ffffff25;
+      height: 100vh;
+      border-radius: 20px;
+      background: linear-gradient(125deg, #28282bf9, #141416fa);
+      box-shadow: inset 0 1px #fff1;
+      animation: open 0.23s ease-out;
+    }
+    b,
+    small {
+      display: block;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    b {
+      font-weight: 550;
+      font-size: 14px;
+    }
+    small {
+      color: #babac2;
+      margin-top: 3px;
+    }
+    #scene {
+      height: 138px;
+      margin-top: 9px;
+      border-radius: 11px;
+      overflow: hidden;
+      background: radial-gradient(ellipse at 68% 80%, #47435e, #27272d);
+      text-align: center;
+      line-height: 132px;
+      font-size: 43px;
+    }
+    img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: top;
+    }
+    .update small {
+      white-space: pre-line;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    .update #scene,
+    .live #scene,
+    .live small,
+    body:not(.live) #controls,
+    body:not(.live) #close {
+      display: none;
+    }
+    button {
+      color: inherit;
+      background: #ffffff0d;
+      font: inherit;
+      border: 0;
+      border-radius: 11px;
+      padding: 8px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background 0.16s;
+    }
+    button:hover {
+      background: #ffffff23;
+    }
+    button:active {
+      background: #ffffff35;
+    }
+    svg {
+      width: 16px;
+      height: 16px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.65;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      flex: none;
+    }
+    header,
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    header b {
+      flex: 1;
+    }
+    #close {
+      background: transparent;
+      font-size: 18px;
+      height: 23px;
+      width: 24px;
+      color: #ccc;
+    }
+    #close:hover {
+      background: #fff2;
+    }
+    #mix {
+      margin: 9px 0 11px;
+      background: #ffffff0e;
+      height: 36px;
+      border-radius: 12px;
+      padding: 0 10px 0 0;
+    }
+    #mix button {
+      background: none;
+    }
+    input[type='range'] {
+      width: 100%;
+      min-width: 0;
+      accent-color: #efeff1;
+      height: 5px;
+      cursor: pointer;
+    }
+    output {
+      font-variant-numeric: tabular-nums;
+      font-size: 12px;
+      width: 41px;
+      text-align: right;
+    }
+    #pip,
+    #tracks {
+      flex: 1;
+      height: 34px;
+      white-space: nowrap;
+      font-size: 12px;
+    }
+    #network {
+      display: flex;
+      width: 100%;
+      height: 37px;
+      justify-content: space-between;
+      font-size: 12px;
+      background: none;
+      color: #ccc;
+      margin-top: 5px;
+      padding: 3px;
+    }
+    #network:hover {
+      background: #fff1;
+    }
+    #network em {
+      font-style: normal;
+      color: #fff;
+    }
+    #network.confirm {
+      color: #ffc580;
+      line-height: 1.24;
+    }
+    #network span {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    @keyframes open {
+      from {
+        transform: translateX(-7px) scale(0.98);
+        opacity: 0.2;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      main {
+        animation: none;
+      }
+    }
+  </style>
+  <main>
+    <header><b></b><button id="close" aria-label="Закрыть">×</button></header>
+    <small></small>
+    <div id="scene"></div>
+    <section id="controls">
+      <div id="mix" class="row">
+        <button id="mute" title="Включить или выключить звук">
+          <svg viewBox="0 0 24 24">
+            <path d="M3 9h4l5-4v14l-5-4H3Z" />
+            <path id="waves" d="M16 8q4 4 0 8M19 5q7 7 0 14" />
+          </svg></button
+        ><input type="range" min="0" max="100" aria-label="Громкость" id="loudness" /><output></output>
+      </div>
+      <div class="row">
+        <button id="pip">
+          <svg viewBox="0 0 24 24"><path d="M21 10V4H3v16h6M12 12h10v8H12Z" /></svg>Мини-плеер</button
+        ><button id="tracks" title="Сменить или выключить субтитры">Субтитры</button
+        ><button id="file" title="Добавить SRT или VTT">
+          <svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16" /></svg>
+        </button>
+      </div>
+      <input type="file" accept=".vtt,.srt" id="sub" hidden />
+      <button id="network">
+        <span
+          ><svg viewBox="0 0 24 24"><path d="M12 2 3 6v5q0 7 9 11 9-4 9-11V6Z" /></svg>VPN</span
+        ><em></em>
+      </button>
+    </section>
+  </main>
+  <script>
+    const $ = (q) => document.querySelector(q);
+    let current,
+      confirming = false,
+      prior = 80,
+      picking = false;
+    function emit(cmd, value) {
+      if (current) window.ipc.postMessage(JSON.stringify({ id: current.id, cmd, value, seq: current.seq }));
+    }
+    function level(val) {
+      $('#loudness').value = val;
+      $('output').textContent = val + '%';
+      $('#waves').style.display = val ? '' : 'none';
+    }
+    window.paint = ([title, detail, data, update, live]) => {
+      current = live;
+      confirming = false;
+      picking = false;
+      document.body.className = live ? 'live' : update ? 'update' : '';
+      $('b').textContent = title;
+      $('small').textContent = detail;
+      let box = $('#scene');
+      box.textContent = '✳';
+      if (live) {
+        level(live.volume);
+        $('#network').className = '';
+        $('#network span').style.display = '';
+        $('#network em').textContent = detail;
+        $('#network').title = 'Сменить маршрут с перезагрузкой вкладки';
+      } else if (data) {
+        const img = new Image();
+        img.src = 'data:image/jpeg;base64,' + data;
+        box.replaceChildren(img);
+      }
+    };
+    $('#loudness').oninput = (e) => {
+      level(+e.target.value);
+      emit('volume', +e.target.value);
+    };
+    $('#mute').onclick = () => {
+      const v = +$('#loudness').value;
+      if (v) prior = v;
+      level(v ? 0 : prior);
+      emit('volume', v ? 0 : prior);
+    };
+    for (const cmd of ['close', 'pip', 'tracks']) $('#' + cmd).onclick = () => emit(cmd);
+    $('#network').onclick = () => {
+      if (!current.vpn) return emit('vpn');
+      if (confirming) return emit('route');
+      confirming = true;
+      $('#network').className = 'confirm';
+      $('#network span').style.display = 'none';
+      $('#network em').textContent = current.direct
+        ? 'Перезагрузить с VPN? Нажмите ещё раз'
+        : 'Открыть IP сайтам и перезагрузить? Подтвердите';
+    };
+    $('#file').onclick = () => {
+      picking = true;
+      $('#sub').click();
+    };
+    $('#sub').oncancel = () => (picking = false);
+    $('#sub').onchange = async (e) => {
+      const file = e.target.files[0],
+        initial = current;
+      e.target.value = '';
+      if (file && file.size <= 2000000) {
+        const raw = await file.text();
+        if (initial === current) emit('file', raw);
+      } else $('b').textContent = 'Лимит файла — 2 МБ';
+      picking = false;
+    };
+    window.onkeydown = (e) => {
+      if (e.key === 'Escape') emit('close');
+    };
+    window.onblur = () => {
+      if (!picking) emit('close');
+    };
+  </script>
+</html>

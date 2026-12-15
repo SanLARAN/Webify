@@ -1,0 +1,180 @@
+#railTabs {
+  display: none;
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  scrollbar-width: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin: 12px 0;
+}
+.compact #railTabs {
+  display: flex;
+}
+@media (max-width: 1020px) {
+  #railTabs {
+    display: flex;
+  }
+}
+.railTab {
+  width: 37px;
+  height: 37px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  position: relative;
+  font-size: 13px;
+  font-weight: 600;
+  transition:
+    background 0.22s,
+    transform 0.28s var(--ease);
+}
+.railTab img {
+  border-radius: 4px;
+}
+.railTab:hover {
+  background: var(--active);
+  transform: scale(1.05);
+}
+.railTab.chosen {
+  background: var(--face);
+  box-shadow:
+    0 2px 6px #0002,
+    inset 0 1px 1px #fff3;
+}
+.railTab.chosen:before {
+  content: '';
+  position: absolute;
+  left: -2px;
+  height: 15px;
+  width: 3px;
+  background: var(--accent);
+  border-radius: 2px;
+}
+.railTab i {
+  font-style: normal;
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  background: #c45458;
+  border-radius: 20px;
+  line-height: 14px;
+  width: 14px;
+  color: #fff;
+}
+#personal .profileCover .btn {
+  display: none;
+}
+.profileCover {
+  border-radius: 24px;
+  padding: 24px;
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  margin: 20px 0;
+  background:
+    radial-gradient(ellipse at 92% -26%, #fff5, transparent 55%),
+    linear-gradient(112deg, #eeeef1, var(--wash));
+  color: #161618;
+}
+.profileCover > div {
+  flex: 1;
+  min-width: 0;
+}
+.profileCover b {
+  font-size: 22px;
+  letter-spacing: -0.04em;
+  overflow-wrap: anywhere;
+}
+.profileCover small {
+  color: #202027ba;
+  display: block;
+  margin-top: 3px;
+}
+#panel .profileCover .btn {
+  background: #161619;
+  color: #fff;
+}
+.profilePicture {
+  height: 68px;
+  width: 68px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #151519;
+  color: white;
+  font-size: 25px;
+  box-shadow:
+    0 6px 12px #0002,
+    0 0 0 3px #fff9;
+}
+.profilePicture img,
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+}
+#tabs .tab:not(:hover):not(:focus-within) .mixButton {
+  display: none;
+}
+#dwell {
+  width: 105px;
+  margin: 0 0 0 auto;
+}
+.duo #actions [data-act^='pick'] {
+  background: var(--active);
+}
+@media (max-width: 1000px) {
+  .duo #nav [data-act='forward'],
+  .duo #nav [data-act='back'],
+  .duo .again,
+  .duo #actions [data-act='private'] {
+    display: none;
+  }
+}
+#releaseStar:not([hidden]) {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 46px;
+  height: 62px;
+  background: none;
+  margin-bottom: 7px;
+  isolation: isolate;
+}
+#releaseStar canvas {
+  pointer-events: none;
+  width: 68px;
+  height: 72px;
+  margin-left: -11px;
+  animation: peekRelease 0.75s var(--ease);
+}
+#releaseStar:after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  right: 0;
+  background: #9c80ff;
+  border: 2px solid var(--face);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+@keyframes peekRelease {
+  from {
+    transform: translateX(-44px) rotate(-23deg);
+    opacity: 0;
+  }
+}
+@media (max-height: 610px) {
+  #dock button {
+    height: 29px;
+  }
+  #dock {
+    gap: 2px;
+  }
+  #railTabs {
+    margin-block: 5px;
+  }
+}

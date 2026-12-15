@@ -1,0 +1,245 @@
+use crate::{Proxy, bookmarks::web, send};
+use anyhow::Result;
+use serde_json::json;
+use tao::{
+    dpi::{PhysicalPosition, PhysicalSize},
+    window::Window,
+};
+use webview2_com::{
+    AcceleratorKeyPressedEventHandler, HistoryChangedEventHandler,
+    Microsoft::Web::WebView2::Win32::*, NavigationCompletedEventHandler,
+};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_SHIFT};
+use windows::core::Interface;
+use wry::{
+    NewWindowResponse, PageLoadEvent, Rect, WebContext, WebView, WebViewBuilder,
+    WebViewBuilderExtWindows, WebViewExtWindows,
+};
+
+pub const BAR: u32 = 62;
+pub fn bounds(win: &Window, top: u32, left: u32) -> Rect {
+    let size = win.inner_size();
+    let scale = |v: u32| (v as f64 * win.scale_factor()).round() as u32;
+    let (x, y) = (scale(left), scale(top));
+    let margin = if top > 0 { scale(10) } else { 0 };
+    Rect {
+        position: PhysicalPosition::new(x as i32, y as i32).into(),
+        size: PhysicalSize::new(
+            size.width.saturating_sub(x + margin).max(1),
+            size.height.saturating_sub(y + margin).max(1),
+        )
+        .into(),
+    }
+}
+
+pub fn keys(view: &WebView, proxy: Proxy) -> Result<()> {
+    unsafe {
+        let cb = AcceleratorKeyPressedEventHandler::create(Box::new(move |_, args| {
+            if let Some(args) = args {
+                let mut k = 0;
+                let mut kind = Default::default();
+                args.KeyEventKind(&mut kind)?;
+                args.VirtualKey(&mut k)?;
+                if kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN {
+                    return Ok(());
+                }
+                let ctrl = GetKeyState(VK_CONTROL.0 as i32) < 0;
+                let shift = GetKeyState(VK_SHIFT.0 as i32) < 0;
+                let cmd = match (ctrl, k) {
+                    (true, 84) if shift => "restore",
+                    (true, 84) => "new",
+                    (true, 87) => "close",
+                    (true, 76) => "address",
+                    (true, 82) | (_, 116) => "reload",
+                    (true, 68) => "bookmark",
+                    (true, 72) => "history",
+                    (true, 9) if shift => "prev",
+                    (true, 9) => "next",
+                    (true, 80) if shift => "private",
+                    _ => return Ok(()),
+                };
+                args.SetHandled(true)?;
+                send(&proxy, json!({"event":"key","cmd":cmd}));
+            }
+            Ok(())
+        }));
+        view.controller().add_AcceleratorKeyPressed(&cb, &mut 0)?;
+    }
+    Ok(())
+}
+pub fn password_prompt(view: &WebView, enabled: bool) -> Result<()> {
+    unsafe {
+        let profile = view
+            .webview()
+            .cast::<ICoreWebView2_13>()?
+            .Profile()?
+            .cast::<ICoreWebView2Profile6>()?;
+        profile.SetIsPasswordAutosaveEnabled(enabled)?;
+    }
+    Ok(())
+}
+pub struct PageOptions<'a> {
+    pub window: &'a Window,
+    pub proxy: Proxy,
+    pub id: u64,
+    pub private: bool,
+    pub port: Option<u16>,
+    pub bypass: &'a str,
+    pub otp: bool,
+    pub pinterest: bool,
+    pub passwords: bool,
+    pub url: &'a str,
+}
+pub fn create(context: &mut WebContext, opts: PageOptions) -> Result<WebView> {
+    let PageOptions {
+        window,
+        proxy,
+        id,
+        private,
+        port,
+        bypass,
+        otp,
+        pinterest,
+        passwords,
+        url,
+    } = opts;
+    let (load, title, popup, history) =
+        (proxy.clone(), proxy.clone(), proxy.clone(), proxy.clone());
+    let mut args="--disable-features=msWebOOUI,msPdfOOUI --disable-background-networking --force-webrtc-ip-handling-policy=disable_non_proxied_udp".to_string();
+    if let Some(p) = port {
+        args.push_str(&format!(
+            " --disable-quic --proxy-server=socks5://127.0.0.1:{p} --proxy-bypass-list=<-loopback>{bypass}"
+        ))
+    }
+    let status = proxy.clone();
+    let mut builder = WebViewBuilder::new_with_web_context(context)
+        .with_additional_browser_args(args)
+        .with_browser_extensions_enabled(!private)
+        .with_incognito(private)
+        .with_visible(false)
+        .with_bounds(bounds(window, BAR, 272))
+        .with_navigation_handler(move |s| {
+            if id == crate::CHROME {
+                let allowed=s.starts_with("https://chromewebstore.google.com/");
+                if !allowed {send(&status,json!({"event":"refused","id":id,"host":url::Url::parse(&s).ok().and_then(|u|u.host_str().map(str::to_owned))}));}
+                allowed
+            } else {
+                web(&s) || s == "about:blank"
+            }
+        })
+        .with_new_window_req_handler(move |s, _| {
+            if web(&s) {
+                send(&popup, json!({"event":"popup","id":id,"url":s}))
+            }
+            NewWindowResponse::Deny
+        })
+        .with_document_title_changed_handler(move |t| {
+            send(&title, json!({"event":"title","id":id,"title":t}))
+        })
+        .with_on_page_load_handler(move |e, s| {
+            send(
+                &load,
+                json!({"event":"load","id":id,"url":s,"busy":matches!(e,PageLoadEvent::Started)}),
+            )
+        });
+    if pinterest {
+        builder = builder.with_initialization_script(include_str!("../ui/pinterest.js"));
+    }
+    if otp {
+        builder = builder.with_initialization_script(include_str!("../ui/otp.js"));
+    }
+    if id != 0 && id != crate::CHROME {
+        builder = builder.with_initialization_script(include_str!("../ui/page.js"));
+        let p = proxy.clone();
+        builder = builder.with_ipc_handler(move |req| {
+            if let Some(raw) = req
+                .body()
+                .strip_prefix("middle:")
+                .filter(|s| s.len() <= 8192 && web(s))
+            {
+                send(&p, json!({"event":"middle","id":id,"url":raw}));
+            } else if matches!(
+                req.body().as_str(),
+                "pane-enter"
+                    | "pane-leave"
+                    | "pipReady"
+                    | "noVideo"
+                    | "noCaptions"
+                    | "pipClick"
+                    | "captionsReady"
+                    | "pipFailed"
+            ) {
+                send(&p, json!({"event":req.body(),"id":id}));
+            } else if otp && matches!(req.body().as_str(), "otp" | "hide") {
+                send(
+                    &p,
+                    json!({"event":"field","id":id,"visible":req.body()=="otp"}),
+                );
+            } else if pinterest
+                && req.body().len() < 150000
+                && crate::pins::supported(&req.uri().to_string())
+                && let Ok(v) = serde_json::from_str::<serde_json::Value>(req.body())
+                && matches!(v["pins"].as_str(), Some("save" | "download"))
+                && let Ok(items) = crate::pins::validate(&v)
+            {
+                send(
+                    &p,
+                    json!({"event":"pins","id":id,"action":v["pins"],"items":items}),
+                );
+            }
+        });
+    }
+    let view = builder.build_as_child(window)?;
+    if !private {
+        password_prompt(&view, passwords)?;
+    }
+    keys(&view, proxy.clone())?;
+    unsafe {
+        // NavigationCompleted is for the main frame, unlike WebResourceResponseReceived.
+        // Never replace a page because a thumbnail, iframe or API request returned 404.
+        if id != 0 && id != crate::CHROME {
+            let on_complete = NavigationCompletedEventHandler::create(Box::new(move |wv, args| {
+                if let (Some(wv), Some(args)) = (wv, args) {
+                    let mut code = 0;
+                    if let Ok(status) = args.cast::<ICoreWebView2NavigationCompletedEventArgs2>() {
+                        status.HttpStatusCode(&mut code)?;
+                    }
+                    if code == 404 {
+                        let mut src = Default::default();
+                        wv.Source(&mut src)?;
+                        let url = webview2_com::take_pwstr(src);
+                        if web(&url) {
+                            send(&history, json!({"event":"notFound","id":id,"url":url}));
+                        }
+                    }
+                }
+                Ok(())
+            }));
+            view.webview()
+                .add_NavigationCompleted(&on_complete, &mut 0)?;
+        }
+        let history = proxy.clone();
+        let cb = HistoryChangedEventHandler::create(Box::new(move |wv, _| {
+            if let Some(wv) = wv {
+                let (mut back, mut forward, mut src) =
+                    (Default::default(), Default::default(), Default::default());
+                wv.CanGoBack(&mut back)?;
+                wv.CanGoForward(&mut forward)?;
+                wv.Source(&mut src)?;
+                let url = webview2_com::take_pwstr(src);
+                if web(&url) {
+                    send(
+                        &history,
+                        json!({"event":"nav","id":id,"url":url,"back":back.as_bool(),"forward":forward.as_bool()}),
+                    )
+                }
+            }
+            Ok(())
+        }));
+        view.webview().add_HistoryChanged(&cb, &mut 0)?;
+    }
+    if !url.is_empty() {
+        view.load_url(url)?
+    }
+    Ok(view)
+}

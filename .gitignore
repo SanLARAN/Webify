@@ -1,0 +1,12 @@
+/tools/scene/node_modules/
+/target/
+*.log
+/dist/
+/runtime/
+.env
+
+/.release/
+*.pem
+*.key
+*.backup
+/tools/scene/yste.fbx

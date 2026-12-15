@@ -1,0 +1,387 @@
+let duo = null,
+  hoverTimer,
+  previewToken = 0,
+  previewId,
+  previewTimer,
+  mediaId;
+// Keep only recent previews in memory. Invisible WebViews cannot reliably capture.
+const snapshots = new Map();
+function photograph(t) {
+  if (t?.url && prefs.previews && native && !panel.open && !t.missing && (t === active || duo?.left === t)) {
+    t.generation ??= 1;
+    post('capture', { id: t.id, token: t.generation });
+  }
+}
+function forgetSnapshot(t) {
+  t.generation = (t.generation || 1) + 1;
+  snapshots.delete(t.id);
+}
+function rememberSnapshot(t, m) {
+  if (!t?.url || !prefs.previews || !tabs.includes(t) || t.generation !== m.token || !m.data) return;
+  snapshots.delete(t.id);
+  snapshots.set(t.id, m.data);
+  let bytes = 0;
+  for (const id of [...snapshots.keys()].reverse()) {
+    bytes += snapshots.get(id).length;
+    if (bytes > 12000000) snapshots.delete(id);
+  }
+  if (previewId === t.id && !mediaId) showCard(t, m.data);
+}
+function clearPreview() {
+  clearTimeout(previewTimer);
+  previewToken++;
+  if (previewId != null && native) post('card', { hide: true });
+  previewId = null;
+}
+function previewTab(t, y) {
+  clearPreview();
+  if (mediaId || !prefs.previews || panel.open || !t) return;
+  previewTimer = setTimeout(() => {
+    if (dragging?.ghost || panel.open || !tabs.includes(t)) return;
+    previewId = t.id;
+    t.previewY = y;
+    showCard(t, snapshots.get(t.id));
+    photograph(t);
+  }, 320);
+}
+function showCard(t, image = '') {
+  if (native)
+    post('card', {
+      title: t.title,
+      detail: t.url ? new URL(t.url).hostname : 'Webify',
+      image,
+      y: t.previewY,
+    });
+}
+function tabIcon(t) {
+  return t.favicon
+    ? `<img width="19" height="19" alt="" src="data:image/png;base64,${t.favicon}">`
+    : t.url
+      ? `<b>${esc(new URL(t.url).hostname.replace(/^www\./, '')[0].toUpperCase())}</b>`
+      : icon('home', 17);
+}
+function railTabs() {
+  const html = tabs
+    .map(
+      (t) =>
+        `<button class="railTab${t === active ? ' chosen' : ''}" data-item="${t.id}" data-act="tab:${t.id}" aria-label="${esc(t.title)}">${tabIcon(t)}${t.volume === 0 ? '<i>×</i>' : ''}</button>`,
+    )
+    .join('');
+  if ($('#railTabs').innerHTML !== html) $('#railTabs').innerHTML = html;
+}
+function bindStudio() {
+  for (const area of [$('#rail'), $('#side')])
+    area.addEventListener('pointerenter', () => photograph(active));
+  Object.assign(paths, {
+    sound: 'M3 9h4l5-4v14l-5-4H3ZM16 8q4 4 0 8M19 5q7 7 0 14',
+    pip: 'M21 10V4H3v16h6M12 12h10v8H12Z',
+    captions: 'M2 5h20v14H2ZM10 10q-5-2-5 2t5 2M19 10q-5-2-5 2t5 2',
+    split: 'M3 4h18v16H3ZM12 4v16',
+    shield: 'M12 2 3 6v5q0 7 9 11 9-4 9-11V6ZM8 12l3 3 5-6',
+  });
+  for (const root of [$('#tabs'), $('#railTabs')]) {
+    root.addEventListener('pointerover', (e) => {
+      const item = e.target.closest('[data-item]');
+      if (!item || item.contains(e.relatedTarget) || previewId === Number(item.dataset.item)) return;
+      previewTab(
+        tabs.find((t) => t.id === +item.dataset.item),
+        item.getBoundingClientRect().top - 9,
+      );
+    });
+    root.addEventListener('pointerleave', clearPreview);
+    root.addEventListener('pointerdown', clearPreview);
+    root.addEventListener('wheel', clearPreview);
+    root.addEventListener('contextmenu', (e) => {
+      const el = e.target.closest('[data-item]');
+      if (el) {
+        e.preventDefault();
+        mediaPanel(tabs.find((t) => t.id === +el.dataset.item));
+      }
+    });
+  }
+  $('#railTabs').onauxclick = (e) => {
+    const el = e.target.closest('[data-item]');
+    if (el && e.button === 1) act('close:' + el.dataset.item);
+  };
+  window.addEventListener('blur', clearPreview);
+  document.addEventListener('pointerdown', closeMixer, true);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeMixer();
+  });
+  window.addEventListener('resize', closeMixer);
+  $('#releaseStar').onpointerenter = () => {
+    if (!latest || mediaId) return;
+    clearPreview();
+    previewId = -1;
+    post('card', {
+      title: 'Webify ' + latest.version,
+      detail: latest.notes.slice(0, 108) + '\nНажмите, чтобы открыть',
+      update: true,
+      y: $('#releaseStar').getBoundingClientRect().bottom - 128,
+    });
+  };
+  $('#releaseStar').onpointerleave = clearPreview;
+}
+function cancelDuo() {
+  if (!duo) return;
+  clearTimeout(hoverTimer);
+  cancelAnimationFrame(duo.raf);
+  duo = null;
+  post('panes', { id: 0 });
+  document.body.classList.remove('duo');
+}
+function animateDuo(to, finish) {
+  const d = duo,
+    start = performance.now(),
+    from = d.ratio;
+  cancelAnimationFrame(d.raf);
+  const frame = (now) => {
+    if (d !== duo) return;
+    const f =
+      prefs.motion && !matchMedia('(prefers-reduced-motion: reduce)').matches
+        ? Math.min(1, Math.max(0, (now - start) / 330))
+        : 1;
+    d.ratio = from + (to - from) * (1 - (1 - f) ** 3);
+    post('panes', { id: d.left.id, ratio: d.ratio });
+    if (f < 1) d.raf = requestAnimationFrame(frame);
+    else finish?.();
+  };
+  frame(start);
+}
+function choosePane(t) {
+  if (!duo || duo.finishing) return;
+  duo.finishing = true;
+  animateDuo(t === duo.left ? 1 : 0, () => select(t));
+}
+function openPair(source, url) {
+  if (mediaId) closeMixer();
+  if (offline || source !== active || panel.open || !/^https?:\/\//.test(url)) return;
+  if (!prefs.split || source.missing) return newTab(url, source.private);
+  cancelDuo();
+  clearPreview();
+  const t = { id: ++seq, url, title: new URL(url).hostname, private: source.private, zoom: 1, busy: true };
+  tabs.push(t);
+  active = t;
+  duo = { left: source, right: t, ratio: 0.995 };
+  document.body.classList.add('duo');
+  toolbar();
+  post('open', { id: t.id, url, private: t.private, otp: prefs.otp, peer: source.id });
+  animateDuo(0.5);
+}
+function paneHover(t, enter) {
+  if (mediaId || !duo || duo.finishing || ![duo.left, duo.right].includes(t)) return;
+  if (!enter && duo.hover !== t) return;
+  clearTimeout(hoverTimer);
+  duo.hover = enter ? t : null;
+  if (enter)
+    hoverTimer = setTimeout(() => {
+      if (duo?.hover === t) choosePane(t);
+    }, prefs.dwell || 1600);
+}
+function profileKey() {
+  return 'webify:profile:' + (user?.id || user?.name || 'guest');
+}
+function appearance() {
+  try {
+    return JSON.parse(localStorage.getItem(profileKey())) || {};
+  } catch {
+    return {};
+  }
+}
+function portrait() {
+  const p = appearance();
+  if (/^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(p.photo || '')) return `<img alt="" src="${p.photo}">`;
+  return p.alias || user?.name ? esc((p.alias || user.name).slice(0, 1).toUpperCase()) : icon('user', 21);
+}
+const washes = ['#beb7ff', '#8fdbc6', '#ffb985', '#eb9eba', '#b5cbe6'];
+function profileCard() {
+  const p = appearance();
+  return `<section class="profileCover" style="--wash:${washes[p.tint] || washes[0]}"><button class="profilePicture" data-act="avatar" title="Выбрать фото">${portrait()}</button><div><b>${esc(p.alias || user?.name || 'Гость')}</b><small>${user ? 'Logify · ' + esc(user.name) : 'Локальный профиль'}</small></div>${action('editProfile', 'Оформление')}</section>`;
+}
+function editProfile() {
+  const p = appearance();
+  dialog(
+    'editProfile',
+    'Мой профиль',
+    `<form id="personal">${profileCard()}<label>Имя в Webify<input class="field" name="alias" maxlength="36" placeholder="${esc(user?.name || 'Гость')}" value="${esc(p.alias)}"></label><p>Цвет обложки</p><div class="row">${washes.map((c, i) => `<button type="button" class="swatch" style="background:${c}" data-act="wash:${i}">${(p.tint || 0) === i ? icon('check') : ''}</button>`).join('')}</div><small>Оформление хранится на этом устройстве.</small><button class="btn primary full">Готово</button>${action('resetPhoto', 'Убрать фото', 'full')}</form>`,
+  );
+}
+function customize(diff) {
+  try {
+    localStorage.setItem(profileKey(), JSON.stringify({ ...appearance(), ...diff }));
+    toolbar();
+    if (which === 'editProfile') {
+      const alias = $('#personal input').value;
+      editProfile();
+      $('#personal input').value = alias;
+    } else if (which === 'account') account();
+  } catch {
+    note('Не удалось сохранить оформление');
+  }
+}
+async function setAvatar(file) {
+  if (!file || file.size > 12e6 || !/^image\/(jpeg|png|webp)$/.test(file.type))
+    return note('Выберите PNG, JPG или WebP до 12 МБ');
+  const key = profileKey();
+  try {
+    const img = await createImageBitmap(file),
+      size = Math.min(img.width, img.height),
+      c = document.createElement('canvas');
+    c.width = c.height = 220;
+    c.getContext('2d').drawImage(
+      img,
+      (img.width - size) / 2,
+      (img.height - size) / 2,
+      size,
+      size,
+      0,
+      0,
+      220,
+      220,
+    );
+    img.close();
+    if (key === profileKey()) customize({ photo: c.toDataURL('image/jpeg', 0.88) });
+  } catch {
+    note('Не удалось прочитать изображение');
+  }
+}
+let mixSequence = 0;
+function closeMixer() {
+  if (!mediaId) return;
+  mediaId = null;
+  mixSequence++;
+  post('card', { hide: true });
+}
+function mediaPanel(t) {
+  if (!t?.url) return;
+  clearPreview();
+  clearTimeout(hoverTimer);
+  const el = [...document.querySelectorAll('[data-item="' + t.id + '"]')].find((x) => x.offsetWidth);
+  const r = el?.getBoundingClientRect();
+  const y = r && r.top > 0 && r.top < innerHeight ? r.top - 8 : 65;
+  mediaId = t.id;
+  post('card', {
+    title: t.title,
+    y,
+    detail: vpn
+      ? t.direct
+        ? 'Напрямую · без VPN'
+        : direct(t.url)
+          ? 'Исключение сайта'
+          : 'Подключён'
+      : 'Подключить ↗',
+    live: { id: t.id, seq: ++mixSequence, volume: t.volume ?? 100, direct: !!t.direct, vpn: !!vpn },
+  });
+}
+function mixCommand(t, m) {
+  if (!t || mediaId !== t.id || m.seq !== mixSequence) return;
+  const id = t.id,
+    cmd = m.cmd;
+  if (cmd === 'volume') {
+    t.volume = Math.min(100, Math.max(0, Number(m.value) || 0));
+    post('media', { id, cmd, value: t.volume / 100 });
+    railTabs();
+    return;
+  }
+  closeMixer();
+  if (cmd === 'vpn') return act('vpn');
+  if (cmd === 'route') return post('route', { id, direct: !t.direct, url: t.url, otp: prefs.otp });
+  if (cmd === 'pip' || cmd === 'tracks' || cmd === 'file') {
+    if (t !== active) select(t);
+    if (cmd === 'file') {
+      const cues = parseCaptions(m.value);
+      if (!cues.length) return mediaNotice('noCaptions');
+      return post('media', { id, cmd: 'captions', value: cues });
+    }
+    post('media', { id, cmd });
+  }
+}
+
+function parseCaptions(raw) {
+  const seconds = (s) =>
+    s
+      .replace(',', '.')
+      .split(':')
+      .reduce((a, b) => a * 60 + Number(b), 0);
+  const cues = [];
+  for (const part of raw
+    .replace(/^\uFEFF/, '')
+    .replace(/\r/g, '')
+    .split(/\n[ \t]*\n/)) {
+    const lines = part.split('\n'),
+      i = lines.findIndex((l) => l.includes('-->'));
+    if (i < 0) continue;
+    const times = lines[i].match(/^([\d:.,]+)\s+-->\s+([\d:.,]+)/);
+    if (!times) continue;
+    const a = seconds(times[1]),
+      b = seconds(times[2]),
+      text = lines
+        .slice(i + 1)
+        .join('\n')
+        .trim();
+    if (a >= 0 && b > a && Number.isFinite(b) && text) cues.push([a, b, text]);
+  }
+  return cues;
+}
+function chooseFile(accept, callback) {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = accept;
+  input.onchange = () => {
+    if (input.files[0]) callback(input.files[0]);
+  };
+  input.click();
+}
+let latest = null,
+  updating = false;
+function checkVersion(manual) {
+  if (!native) return;
+  if (manual) note('Проверяем GitHub…');
+  post('checkVersion', { manual });
+}
+function versionResult(m) {
+  if (m.unavailable) {
+    if (m.manual) note('Не удалось получить выпуск GitHub. Повторите позже.');
+    return;
+  }
+  if (!m.available) {
+    if (m.manual) note('Установлена актуальная версия Webify');
+    return;
+  }
+  latest = m;
+  $('#releaseStar').hidden = false;
+  if (m.manual) releaseSheet();
+}
+function releaseSheet() {
+  if (!latest) return;
+  dialog(
+    'release',
+    'Webify ' + esc(latest.version),
+    `<p style="white-space:pre-line">${esc(latest.notes)}</p><small>Проверим подпись и заменим Webify.exe. Изменения вступят в силу при следующем запуске.</small>${action('installUpdate', updating ? 'Устанавливаем…' : 'Установить обновление', 'primary full')}${action('hide', 'Позже', 'full')}`,
+  );
+}
+function mediaNotice(key) {
+  const title = {
+    noVideo: 'Не найдено HTML5-видео',
+    pipFailed: 'Мини-плеер недоступен',
+    noCaptions: 'Нет встроенных субтитров',
+    captionsReady: 'Субтитры подключены',
+  }[key];
+  clearPreview();
+  previewId = -2;
+  const token = previewToken;
+  post('card', {
+    update: true,
+    title,
+    detail:
+      key === 'noCaptions'
+        ? 'Подключите SRT или VTT через меню вкладки.'
+        : key === 'captionsReady'
+          ? 'Отключить их можно через меню вкладки.'
+          : 'Проверьте воспроизведение и поддержку плеера.',
+    y: 72,
+  });
+  setTimeout(() => {
+    if (previewToken === token) clearPreview();
+  }, 3100);
+}
