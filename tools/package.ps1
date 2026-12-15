@@ -35,5 +35,3 @@ Copy-Item -LiteralPath ui/Three-LICENSE.txt -Destination $release
 Copy-Item -LiteralPath README.md -Destination $release
 Compress-Archive -LiteralPath $release -DestinationPath dist/Webify-Windows-x64.zip -Force
 Get-FileHash dist/Webify-Windows-x64.zip
-
-

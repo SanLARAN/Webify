@@ -402,6 +402,17 @@ impl App {
                 self.layout();
             }
             "downloadPins" if self.offline => bail!("Клиент VPN остановился"),
+            "liveCaptions" => {
+                let mut path = [0u16; 512];
+                let len = unsafe {
+                    windows::Win32::System::SystemInformation::GetSystemDirectoryW(Some(&mut path))
+                } as usize;
+                ensure!(len > 0 && len < path.len(), "Системная папка недоступна");
+                let app = PathBuf::from(String::from_utf16(&path[..len])?).join("LiveCaptions.exe");
+                if !app.is_file() || std::process::Command::new(app).spawn().is_err() {
+                    self.emit(json!({"event":"speechUnavailable"}));
+                }
+            }
             "focus" => {
                 self.shell.focus()?;
             }

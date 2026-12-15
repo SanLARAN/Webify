@@ -187,6 +187,28 @@
         animation: none;
       }
     }
+    #captionOptions {
+      display: none;
+    }
+    .live.captions #controls {
+      display: none;
+    }
+    .live.captions #captionOptions {
+      display: grid;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    #captionOptions button {
+      justify-content: flex-start;
+      padding: 8px 11px;
+      font-size: 12px;
+    }
+    #captionOptions button:first-child {
+      color: #cdbdfb;
+    }
+    #loudness:focus:not(:focus-visible) {
+      outline: none;
+    }
   </style>
   <main>
     <header><b></b><button id="close" aria-label="Закрыть">×</button></header>
@@ -204,7 +226,7 @@
       <div class="row">
         <button id="pip">
           <svg viewBox="0 0 24 24"><path d="M21 10V4H3v16h6M12 12h10v8H12Z" /></svg>Мини-плеер</button
-        ><button id="tracks" title="Сменить или выключить субтитры">Субтитры</button
+        ><button id="tracks" title="Дорожки и автоматические субтитры">Субтитры</button
         ><button id="file" title="Добавить SRT или VTT">
           <svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16" /></svg>
         </button>
@@ -215,6 +237,13 @@
           ><svg viewBox="0 0 24 24"><path d="M12 2 3 6v5q0 7 9 11 9-4 9-11V6Z" /></svg>VPN</span
         ><em></em>
       </button>
+    </section>
+    <section id="captionOptions">
+      <button id="speech" title="Распознавать звук всего компьютера в Windows 11">
+        ✳　Автосубтитры Windows 11
+      </button>
+      <button id="trackSwitch">Сменить или отключить дорожку</button>
+      <button id="captionBack">←　Громкость и видео</button>
     </section>
   </main>
   <script>
@@ -262,7 +291,10 @@
       level(v ? 0 : prior);
       emit('volume', v ? 0 : prior);
     };
-    for (const cmd of ['close', 'pip', 'tracks']) $('#' + cmd).onclick = () => emit(cmd);
+    $('#tracks').onclick = () => document.body.classList.add('captions');
+    $('#captionBack').onclick = () => document.body.classList.remove('captions');
+    $('#trackSwitch').onclick = () => emit('tracks');
+    for (const cmd of ['close', 'pip', 'speech']) $('#' + cmd).onclick = () => emit(cmd);
     $('#network').onclick = () => {
       if (!current.vpn) return emit('vpn');
       if (confirming) return emit('route');

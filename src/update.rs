@@ -71,6 +71,9 @@ fn verify(v: &str, exe: &[u8], sig: &[u8]) -> Result<()> {
 }
 pub fn download(v: &str) -> Result<Vec<u8>> {
     ensure!(newer(v)?, "Установлена актуальная версия");
+    verified_release(v)
+}
+fn verified_release(v: &str) -> Result<Vec<u8>> {
     let c = client()?;
     let base = format!("https://github.com/SanLARAN/Webify/releases/download/v{v}/Webify.exe");
     let sig = fetch(&c, &format!("{base}.sig"), 64)?;
@@ -89,6 +92,16 @@ pub fn install(path: &Path, exe: &[u8]) -> Result<()> {
         fs::rename(&previous, path)?;
         return Err(e.error.into());
     }
+    Ok(())
+}
+#[cfg(all(test, feature = "release-test"))]
+#[test]
+fn public_release_signature() -> Result<()> {
+    let release = check()?;
+    let tag = release["version"].as_str().context("Нет версии")?;
+    let downloaded = verified_release(tag)?;
+    ensure!(downloaded.len() > 1024, "Пустой выпуск");
+    println!("Verified public release {tag}, {} bytes", downloaded.len());
     Ok(())
 }
 #[test]

@@ -23,6 +23,9 @@
     true,
   );
   let inside = false;
+  window.addEventListener('webify-split-reset', () => {
+    inside = false;
+  });
   window.addEventListener(
     'pointermove',
     (e) => {

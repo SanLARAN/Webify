@@ -105,22 +105,20 @@ pub fn blocker(view: &WebView, enabled: Rc<Cell<bool>>) -> Result<()> {
         let env = view.environment();
         let wv = view.webview();
         // Skip navigation to documents. Check the actual host, never a substring in a URL.
-        for context in [
-            COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT,
-            COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE,
-            COREWEBVIEW2_WEB_RESOURCE_CONTEXT_MEDIA,
-            COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST,
-            COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH,
-            COREWEBVIEW2_WEB_RESOURCE_CONTEXT_PING,
-            COREWEBVIEW2_WEB_RESOURCE_CONTEXT_OTHER,
-        ] {
-            wv.AddWebResourceRequestedFilter(w!("https://*"), context)?;
-            wv.AddWebResourceRequestedFilter(w!("http://*"), context)?;
+        // Let WebView2 prefilter traffic so ordinary resources don't cross the COM bridge.
+        for domain in ADS {
+            let rule = windows::core::HSTRING::from(format!("*://*{domain}/*"));
+            wv.AddWebResourceRequestedFilter(&rule, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL)?;
         }
         let cb = WebResourceRequestedEventHandler::create(Box::new(move |_, args| {
             if enabled.get()
                 && let Some(a) = args
             {
+                let mut kind = Default::default();
+                a.ResourceContext(&mut kind)?;
+                if kind == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT {
+                    return Ok(());
+                }
                 let mut uri = Default::default();
                 a.Request()?.Uri(&mut uri)?;
                 if blocked(&webview2_com::take_pwstr(uri)) {
@@ -205,7 +203,9 @@ pub(crate) fn make_card(
     script: &str,
 ) -> Result<WebView> {
     let js = script.replace('<', "\\u003c");
-    let html = format!("{}<script>{js}</script>", include_str!("../ui/card.html"));
+    let html = std::sync::Mutex::new(
+        format!("{}<script>{js}</script>", include_str!("../ui/card.html")).into_bytes(),
+    );
 
     Ok(WebViewBuilder::new()
         .with_bounds(rect)
@@ -214,7 +214,9 @@ pub(crate) fn make_card(
             wry::http::Response::builder()
                 .header("Content-Type", "text/html; charset=utf-8")
                 .header("Cache-Control", "no-store")
-                .body(std::borrow::Cow::Owned(html.as_bytes().to_vec()))
+                .body(std::borrow::Cow::Owned(std::mem::take(
+                    &mut *html.lock().unwrap(),
+                )))
                 .unwrap()
         })
         .with_navigation_handler(|s| {
@@ -226,7 +228,7 @@ pub(crate) fn make_card(
                 && let Ok(mut msg) = serde_json::from_str::<Value>(req.body())
                 && matches!(
                     text(&msg, "cmd"),
-                    "close" | "volume" | "pip" | "tracks" | "file" | "vpn" | "route"
+                    "close" | "volume" | "pip" | "tracks" | "file" | "vpn" | "route" | "speech"
                 )
             {
                 msg["event"] = json!("mix");
@@ -256,7 +258,7 @@ impl App {
                         if Some(key) == old || key == self.active || Some(key) == self.tools.peer {
                             let watch = self.tools.peer.is_some()
                                 && (Some(key) == self.tools.peer || self.active == key);
-                            let _ = page.evaluate_script(&format!("window.__webifyWatch={watch}"));
+                            let _ = page.evaluate_script(&format!("window.__webifyWatch={watch};window.dispatchEvent(new Event('webify-split-reset'))"));
                         }
                     }
                 }

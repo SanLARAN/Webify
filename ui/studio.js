@@ -67,7 +67,10 @@ function railTabs() {
         `<button class="railTab${t === active ? ' chosen' : ''}" data-item="${t.id}" data-act="tab:${t.id}" aria-label="${esc(t.title)}">${tabIcon(t)}${t.volume === 0 ? '<i>×</i>' : ''}</button>`,
     )
     .join('');
-  if ($('#railTabs').innerHTML !== html) $('#railTabs').innerHTML = html;
+  if ($('#railTabs').innerHTML !== html) {
+    $('#railTabs').innerHTML = html;
+    $('#railTabs .chosen')?.scrollIntoView({ block: 'nearest' });
+  }
 }
 function bindStudio() {
   for (const area of [$('#rail'), $('#side')])
@@ -284,6 +287,7 @@ function mixCommand(t, m) {
     return;
   }
   closeMixer();
+  if (cmd === 'speech') return post('liveCaptions');
   if (cmd === 'vpn') return act('vpn');
   if (cmd === 'route') return post('route', { id, direct: !t.direct, url: t.url, otp: prefs.otp });
   if (cmd === 'pip' || cmd === 'tracks' || cmd === 'file') {
@@ -362,6 +366,7 @@ function releaseSheet() {
 }
 function mediaNotice(key) {
   const title = {
+    speechUnavailable: 'Нужны субтитры Windows 11',
     noVideo: 'Не найдено HTML5-видео',
     pipFailed: 'Мини-плеер недоступен',
     noCaptions: 'Нет встроенных субтитров',
@@ -374,7 +379,7 @@ function mediaNotice(key) {
     update: true,
     title,
     detail:
-      key === 'noCaptions'
+      key === 'noCaptions' || key === 'speechUnavailable'
         ? 'Подключите SRT или VTT через меню вкладки.'
         : key === 'captionsReady'
           ? 'Отключить их можно через меню вкладки.'
