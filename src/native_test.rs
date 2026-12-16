@@ -389,3 +389,89 @@ fn webstore_install() -> Result<()> {
     ensure!(installed && removed, "Install/remove did not complete");
     Ok(())
 }
+
+#[test]
+#[ignore = "isolated WebView2 profiles"]
+fn action_window() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let base = dir.path().join("Extensions");
+    fs::create_dir_all(&base)?;
+    let path = base.join("sample");
+    fs::create_dir_all(&path)?;
+    fs::write(
+        path.join("manifest.json"),
+        r#"{"manifest_version":3,"name":"Test","version":"1","incognito":"split","action":{"default_popup":"popup.html"}}"#,
+    )?;
+    fs::write(
+        path.join("popup.html"),
+        r#"<title>loading</title><script src="test.js"></script>"#,
+    )?;
+    fs::write(
+        path.join("test.js"),
+        "document.title='ready:'+chrome.runtime.id",
+    )?;
+    let events = EventLoopBuilder::<Msg>::with_user_event()
+        .with_any_thread(true)
+        .build();
+    let window = WindowBuilder::new().with_visible(false).build(&events)?;
+    let mut ctx = WebContext::new(Some(dir.path().join("shell")));
+    let shell = WebViewBuilder::new_with_web_context(&mut ctx)
+        .with_html("<html></html>")
+        .build_as_child(&window)?;
+    let mut app = App::new(window, shell, events.create_proxy(), dir.path().to_owned());
+    app.page(0, "", false, false)?;
+    use webview2_com::{
+        Microsoft::Web::WebView2::Win32::*, ProfileAddBrowserExtensionCompletedHandler,
+        wait_with_pump,
+    };
+    use windows::core::{HSTRING, Interface};
+    use wry::WebViewExtWindows;
+    let (tx, rx) = std::sync::mpsc::channel();
+    unsafe {
+        let profile = app.pages[&0]
+            .webview()
+            .cast::<ICoreWebView2_13>()?
+            .Profile()?
+            .cast::<ICoreWebView2Profile7>()?;
+        profile.AddBrowserExtension(
+            &HSTRING::from(path.as_path()),
+            &ProfileAddBrowserExtensionCompletedHandler::create(Box::new(move |_, ext| {
+                let mut raw = Default::default();
+                ext.unwrap().Id(&mut raw)?;
+                tx.send(webview2_com::take_pwstr(raw)).unwrap();
+                Ok(())
+            })),
+        )?;
+    }
+    let id = wait_with_pump(rx)?;
+    fs::write(
+        base.join(format!("installed-{id}")),
+        path.to_string_lossy().as_bytes(),
+    )?;
+    let request = json!({"extension":id,"temporary":true,"allowed":true});
+    assert!(app.popup_addon(&request).is_err());
+    app.allow_addon(&request)?;
+    for temporary in [false, true] {
+        app.popup_addon(&json!({"extension":id,"temporary":temporary}))?;
+        let view = app.popup.as_ref().unwrap();
+        let limit = Instant::now() + Duration::from_secs(8);
+        loop {
+            let (tx, rx) = std::sync::mpsc::channel();
+            view.evaluate_script_with_callback("document.title", move |v| {
+                let _ = tx.send(v);
+            })?;
+            let title = wait_with_pump(rx)?;
+            if title.contains(&format!("ready:{id}")) {
+                break;
+            }
+            ensure!(Instant::now() < limit, "popup {temporary} failed {title}");
+            std::thread::sleep(Duration::from_millis(40));
+        }
+        eprintln!("Verified action popup temporary={temporary}");
+        app.popup = None;
+    }
+    app.end_temporary();
+    app.allow_addon(&json!({"extension":id,"allowed":false}))?;
+    assert!(app.popup_addon(&request).is_err());
+    Ok(())
+}

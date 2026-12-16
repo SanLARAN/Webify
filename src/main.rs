@@ -1,4 +1,5 @@
 #![windows_subsystem = "windows"]
+mod addons;
 mod bookmarks;
 mod browser;
 mod chrome;
@@ -35,6 +36,7 @@ use tao::{
 use wry::{NewWindowResponse, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows};
 
 enum Msg {
+    HideAddon(u64),
     Command(Value),
     Fullscreen(u64, bool),
     Upgrade(Vec<u8>),
@@ -81,6 +83,10 @@ fn asset(path: &str) -> (&'static str, &'static [u8]) {
 }
 
 struct App {
+    popup: Option<WebView>,
+    popup_generation: u64,
+    temp_ids: std::collections::HashSet<u64>,
+    temporary: Option<addons::Temporary>,
     shell: WebView,
     tools: studio::Tools,
 
@@ -110,6 +116,10 @@ struct App {
 impl App {
     fn new(window: Window, shell: WebView, proxy: Proxy, root: PathBuf) -> Self {
         Self {
+            popup: None,
+            popup_generation: 0,
+            temp_ids: Default::default(),
+            temporary: None,
             shell,
             tools: Default::default(),
 
@@ -160,6 +170,7 @@ impl App {
                 "if(document.fullscreenElement) document.exitFullscreen().catch(()=>{});",
             );
         }
+        self.popup = None;
         self.fullscreen = next;
         self.emit(json!({"event":"fullscreen","on":next.is_some()}));
         self.window.set_fullscreen(
@@ -211,6 +222,11 @@ impl App {
         } else {
             self.tunnel.as_ref().map(|t| t.port)
         };
+        let temporary = self.temp_ids.contains(&id);
+        if temporary {
+            ensure!(private && !direct, "Неверный режим");
+            self.temp_context()?;
+        }
         let opts = PageOptions {
             proxy: self.proxy.clone(),
             window: &self.window,
@@ -223,8 +239,10 @@ impl App {
             port,
             bypass: &self.bypass,
         };
-        let page = browser::create(
-            if direct {
+        let page = browser::create_mode(
+            if temporary {
+                &mut self.temporary.as_mut().unwrap().ctx
+            } else if direct {
                 self.tools.direct_ctx.get_or_insert_with(|| {
                     WebContext::new(Some(
                         self.root.join(format!("direct-{}", uuid::Uuid::new_v4())),
@@ -236,6 +254,7 @@ impl App {
                 &mut self.normal
             },
             opts,
+            temporary,
         )?;
         if id != 0 && id != CHROME {
             studio::blocker(&page, self.tools.ads.clone())?;
@@ -249,6 +268,8 @@ impl App {
     fn switch(&mut self, t: Option<tunnel::Tunnel>, name: &str) {
         self.fullscreen(None);
         self.pages.retain(|id, _| *id == 0);
+        self.end_temporary();
+        self.temp_ids.clear();
         self.normal_views.retain(|id| *id == 0);
         self.tools.reset();
         self.active = 0;
@@ -397,6 +418,19 @@ impl App {
         let op = text(&v, "op");
         let id = v["id"].as_u64().unwrap_or_default();
         let file = self.root.join("preferences.json");
+        if matches!(
+            op,
+            "show"
+                | "open"
+                | "close"
+                | "frame"
+                | "popupAddon"
+                | "allowAddon"
+                | "remove"
+                | "hideAddon"
+        ) {
+            self.popup = None;
+        }
         if self.fullscreen.is_some()
             && (op == "open"
                 || op == "show" && (self.fullscreen != Some(id) || v["cover"] == true)
@@ -405,6 +439,17 @@ impl App {
             self.fullscreen(None);
         }
         match op {
+            "hideAddon" => {}
+            "popupAddon" => self.popup_addon(&v)?,
+            "allowAddon" => self.allow_addon(&v)?,
+            "startTemporary" => {
+                ensure!(
+                    id > 0 && id != CHROME && !self.pages.contains_key(&id),
+                    "Неверная вкладка"
+                );
+                self.temp_context()?;
+                self.temp_ids.insert(id);
+            }
             "weather" if self.offline => self.emit(json!({"event":"weather","token":v["token"]})),
             "session" if self.tunnel.is_none() && !self.offline => {
                 session::save(&self.root, &v["tabs"])?
@@ -535,6 +580,9 @@ impl App {
                 if let Some(page) = self.pages.get(&id) {
                     page.load_url(url)?
                 } else {
+                    if v["temporary"] == true {
+                        self.temp_ids.insert(id);
+                    }
                     self.page(id, url, v["private"] == true, v["otp"] == true)?
                 }
                 self.active = id;
@@ -550,6 +598,12 @@ impl App {
                 self.tools.direct.remove(&id);
                 self.normal_views.remove(&id);
                 self.pages.remove(&id);
+                if v["keepTemporary"] != true {
+                    self.temp_ids.remove(&id);
+                }
+                if self.temp_ids.is_empty() {
+                    self.end_temporary();
+                }
                 self.layout();
             }
             "back" | "forward" | "reload" | "zoom" if id != 0 => {
@@ -611,6 +665,10 @@ impl App {
                 }
             }
             "installed" | "install" | "remove" => {
+                ensure!(
+                    op == "installed" || self.temporary.is_none(),
+                    "Закройте временные вкладки перед изменением расширений"
+                );
                 if !self.pages.contains_key(&0) {
                     self.page(0, "", false, false)?;
                 }
@@ -724,6 +782,7 @@ fn run() -> Result<()> {
                 ..
             } => app.layout(),
             Event::UserEvent(msg) => match msg {
+                Msg::HideAddon(n)=>{if n==app.popup_generation{app.popup=None;}},
                 Msg::Fullscreen(id,on) => {
                     if on || app.fullscreen==Some(id) {app.fullscreen(on.then_some(id));}
                 }
@@ -789,7 +848,7 @@ fn run() -> Result<()> {
             _ => {}
         }
         if matches!(*flow, ControlFlow::Exit) {
-            app.tunnel.take();
+            app.end_temporary();app.tunnel.take();
         } else if !app.offline
             && let Some(t) = app.tunnel.as_mut()
         {

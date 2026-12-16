@@ -236,6 +236,7 @@ pub fn manage(
             .Profile()?
             .cast::<ICoreWebView2Profile7>()?;
         if let Some(path) = path {
+            let saved = path.to_string_lossy().into_owned();
             let cb = ProfileAddBrowserExtensionCompletedHandler::create(Box::new(
                 move |r, extension| {
                     let mut ok = false;
@@ -245,7 +246,9 @@ pub fn manage(
                         let mut ptr = Default::default();
                         extension.Id(&mut ptr)?;
                         let id = take_pwstr(ptr);
-                        ok = fs::write(base.join(format!("installed-{id}")), b"").is_ok();
+                        let _ = fs::remove_file(base.join(format!("allow-{id}")));
+                        ok = fs::write(base.join(format!("installed-{id}")), saved.as_bytes())
+                            .is_ok();
                     }
                     result(&proxy, ok);
                     Ok(())
@@ -273,10 +276,12 @@ pub fn manage(
                         }
                         if Some(&id) == remove.as_ref() {
                             let p = proxy.clone();
+                            let grant = base.join(format!("allow-{id}"));
                             item.Remove(&BrowserExtensionRemoveCompletedHandler::create(
                                 Box::new(move |r| {
                                     if r.is_ok() {
                                         let _ = fs::remove_file(&marker);
+                                        let _ = fs::remove_file(&grant);
                                     }
                                     result(&p, r.is_ok());
                                     Ok(())
@@ -286,7 +291,7 @@ pub fn manage(
                         }
                         item.Name(&mut ptr)?;
                         let name = take_pwstr(ptr);
-                        all.push(json!({"name":name,"id":id}));
+                        all.push(crate::addons::info(&base, &id, &name));
                     }
                     send(&proxy, json!({"event":"installed","list":all}));
                     Ok(())

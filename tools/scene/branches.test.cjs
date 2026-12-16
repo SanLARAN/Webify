@@ -110,7 +110,7 @@ const assert = require('node:assert/strict');
     ]);
     await p.click('#tabs .kill');
     assert.equal(await p.evaluate(() => tabs[0].parent), undefined);
-    await p.click('#railSettings [data-act="store"]');
+    await p.click('#dock [data-act="store"]');
     await click('market:chrome');
     const storeURL =
       'https://chromewebstore.google.com/detail/dark-reader/eimadpbcbfnmbkopoojfekhnkhdbieeh?hl=ru';

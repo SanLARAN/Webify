@@ -128,7 +128,15 @@ pub struct PageOptions<'a> {
     pub passwords: bool,
     pub url: &'a str,
 }
+pub const ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI --disable-background-networking --force-webrtc-ip-handling-policy=disable_non_proxied_udp";
 pub fn create(context: &mut WebContext, opts: PageOptions) -> Result<WebView> {
+    create_mode(context, opts, false)
+}
+pub fn create_mode(
+    context: &mut WebContext,
+    opts: PageOptions,
+    temporary: bool,
+) -> Result<WebView> {
     let PageOptions {
         window,
         proxy,
@@ -143,7 +151,7 @@ pub fn create(context: &mut WebContext, opts: PageOptions) -> Result<WebView> {
     } = opts;
     let (load, title, popup, history) =
         (proxy.clone(), proxy.clone(), proxy.clone(), proxy.clone());
-    let mut args="--disable-features=msWebOOUI,msPdfOOUI --disable-background-networking --force-webrtc-ip-handling-policy=disable_non_proxied_udp".to_string();
+    let mut args = ARGS.to_string();
     if let Some(p) = port {
         args.push_str(&format!(
             " --disable-quic --proxy-server=socks5://127.0.0.1:{p} --proxy-bypass-list=<-loopback>{bypass}"
@@ -152,8 +160,8 @@ pub fn create(context: &mut WebContext, opts: PageOptions) -> Result<WebView> {
     let status = proxy.clone();
     let mut builder = WebViewBuilder::new_with_web_context(context)
         .with_additional_browser_args(args)
-        .with_browser_extensions_enabled(!private)
-        .with_incognito(private)
+        .with_browser_extensions_enabled(!private||temporary)
+        .with_incognito(private&&!temporary)
         .with_visible(false)
         .with_bounds(bounds(window, BAR, 272))
         .with_navigation_handler(move |s| {

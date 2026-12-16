@@ -165,12 +165,20 @@ function openPair(source, url) {
   cancelDuo();
   clearPreview();
   const t = { id: ++seq, url, title: new URL(url).hostname, private: source.private, zoom: 1, busy: true };
+  t.temporary = source.temporary;
   placeTab(t, source);
   active = t;
   duo = { left: source, right: t, ratio: 0.995 };
   document.body.classList.add('duo');
   toolbar();
-  post('open', { id: t.id, url, private: t.private, otp: prefs.otp, peer: source.id });
+  post('open', {
+    id: t.id,
+    url,
+    private: t.private,
+    temporary: t.temporary,
+    otp: prefs.otp,
+    peer: source.id,
+  });
   animateDuo(0.5);
 }
 function paneHover(t, enter) {

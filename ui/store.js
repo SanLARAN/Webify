@@ -119,7 +119,7 @@ function store() {
  <div id="results" aria-live="polite"></div>`;
   const view =
     () => `<div class="marketLine mast"><nav>${nav('home', 'Обзор')}${nav('chrome', '<i></i>Chrome Web Store')}${nav('mine', 'Мои расширения')}</nav><div>${imports}</div></div>
- ${mine ? installed.map((x) => marketRow('', x.name, 'Manifest V3', 'remove:' + esc(x.id), 'Удалить')).join('') || '<p>У вас пока нет расширений. Выберите расширение в обзоре или установите его из файла.</p>' : search}`;
+ ${mine ? installed.map((item) => addonRow(item, true)).join('') || '<p>У вас пока нет расширений. Выберите расширение в обзоре или установите его из файла.</p>' : search}`;
   if (google) dialog('store', '', header + googleView(), 'market');
   else dialog('store', 'Webify Store', view());
   if (!mine && !google) {
@@ -128,4 +128,73 @@ function store() {
   }
   if (google) updateChromeButton();
   if (native) post('chromeStore', { visible: google });
+}
+
+function pinned() {
+  return (Array.isArray(prefs.pinned) ? prefs.pinned : []).filter((id) => installed.some((x) => x.id === id));
+}
+function addonIcon(item) {
+  return item.icon
+    ? `<img width="19" height="19" alt="" src="${esc(item.icon)}">`
+    : `<b>${esc(item.name[0])}</b>`;
+}
+function extensionBar() {
+  if (!installed.length) return '';
+  return (
+    '<div id="pins">' +
+    pinned()
+      .map((id) => {
+        const item = installed.find((x) => x.id === id);
+        return `<button type="button" class="icon ${active.private && !item.allowed ? 'restricted' : ''}" data-act="launchAddon:${id}" title="${esc(item.name)}">${addonIcon(item)}</button>`;
+      })
+      .join('') +
+    '</div>' +
+    btn('addons', 'Расширения', 'store')
+  );
+}
+function addonRow(item, manage = false) {
+  const id = item.id,
+    pin = pinned().includes(id);
+  return `<div class="addonRow">
+ <button class="launch" data-act="launchAddon:${id}" ${!item.popup ? 'disabled' : ''}>${addonIcon(item)}<span>${esc(item.name)}<small>${!item.popup ? 'Без окна' : item.allowed ? 'Доступно и во временных вкладках' : 'Обычные вкладки'}</small></span></button>
+ ${btn('privateAddon:' + id, item.allowed ? 'Запретить во временных вкладках' : 'Разрешить во временных вкладках', 'private', item.allowed ? 'enabled' : '')}
+ ${btn('pinAddon:' + id, pin ? 'Открепить' : 'Закрепить', 'pin', pin ? 'enabled' : '')}
+ ${manage ? btn('remove:' + id, 'Удалить', 'close') : ''}</div>`;
+}
+function temporaryButton() {
+  return !vpn && installed.some((x) => x.allowed)
+    ? action('tempInfo', 'Временная вкладка с расширениями', 'full')
+    : '';
+}
+function addonMenu() {
+  const bounds = $('#actions [data-act="addons"]')?.getBoundingClientRect();
+  panel.style.setProperty('--pin-right', Math.max(10, innerWidth - (bounds?.right || innerWidth)) + 'px');
+  dialog(
+    'addons',
+    'Расширения',
+    installed.map((x) => addonRow(x)).join('') +
+      temporaryButton() +
+      action('market:mine', 'Управление расширениями', 'full'),
+    'menu extensionMenu',
+  );
+}
+function refreshAddons() {
+  if (which === 'store') store();
+  else addonMenu();
+}
+function togglePrivateAddon(id) {
+  const item = installed.find((x) => x.id === id);
+  if (!item) return;
+  if (item.allowed) return allowAddon(id, false);
+  if (!item.canPrivate) return note('Расширение запрещает этот режим или требует переустановки.');
+  dialog(
+    'allowAddon',
+    'Разрешить во временных вкладках?',
+    `<h3>${esc(item.name)}</h3><p>Временные вкладки используют отдельный профиль на диске, а не InPrivate. Расширение сможет видеть и передавать данные этих страниц в пределах своих разрешений. Доверяйте только знакомым разработчикам.</p>` +
+      action('approveAddon:' + id, 'Разрешить', 'primary full') +
+      action('addons', 'Отмена', 'full'),
+  );
+}
+function allowAddon(id, allowed) {
+  busy('allowAddon', { extension: id, allowed });
 }
