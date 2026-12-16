@@ -1,3 +1,5 @@
+@import url('ghost-mesh.css');
+
 #railTabs {
   display: none;
   min-height: 0;
@@ -337,13 +339,71 @@ dialog[open]::backdrop {
   color: #c1c5ce;
   box-shadow: 0 0 0 1px #08080b;
 }
-.typeMark.incog {
+.typeMark.tempMark {
   background: #504275;
   color: #f5ebff;
 }
 .railTab .typeMark {
   right: 1px;
   bottom: 1px;
+}
+.typeMark.incog {
+  width: auto;
+  height: auto;
+  background: none;
+  box-shadow: none;
+}
+.typeMark.incog.solo {
+  position: static;
+}
+.specter {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 1px #080921ad);
+  animation: ghostFloat 2.8s ease-in-out infinite;
+}
+.specter::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-size: 100% 6500%;
+  background-repeat: no-repeat;
+  animation: ghostMesh 6s steps(64) infinite;
+}
+.specter svg {
+  position: relative;
+}
+.specter .blink {
+  transform-origin: center;
+  animation: ghostBlink 3.4s ease-in-out infinite;
+}
+.specter .glance {
+  animation: ghostLook 3.9s ease-in-out infinite;
+}
+:is(.twig, .railTab):nth-child(even) .specter .glance {
+  animation-delay: -1.7s;
+}
+:is(.twig, .railTab):nth-child(3n) .specter .blink {
+  animation-delay: -1.3s;
+}
+@keyframes ghostMesh {
+  to { background-position: 0 100%; }
+}
+@keyframes ghostFloat {
+  0%, 100% { transform: translateY(4%) scaleY(.97); }
+  50% { transform: translateY(-5%) scaleY(1.03); }
+}
+@keyframes ghostBlink {
+  0%, 93%, 100% { transform: scaleY(1); }
+  96% { transform: scaleY(.08); }
+}
+@keyframes ghostLook {
+  0%, 21%, 96%, 100% { transform: translateX(-1.65px); }
+  26%, 54% { transform: translateX(1.65px); }
+  59%, 66% { transform: translate(0, -1.25px); }
+  70%, 91% { transform: translateX(1.65px); }
 }
 .eq,
 .silent {

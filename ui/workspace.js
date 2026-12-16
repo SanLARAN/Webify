@@ -104,9 +104,18 @@ function moveTab(source, target, items = tabs) {
   source.group = target.group;
   source.group.folded = false;
 }
+function tabModeIcon(t) {
+  return t.temporary ? 'private' : t.private ? 'specter' : 'globe';
+}
+function tabModeLabel(t) {
+  return t.temporary ? 'Временная вкладка' : t.private ? 'Приватная вкладка' : 'Обычная вкладка';
+}
 function typeMark(t) {
-  const label = t.private ? 'Приватная вкладка' : 'Обычная вкладка';
-  return `<em class="typeMark ${t.private ? 'incog' : ''}" title="${label}" aria-label="${label}">${icon(t.private ? 'private' : 'globe', 11)}</em>`;
+  const label = tabModeLabel(t);
+  const mode = tabModeIcon(t);
+  const badge = mode === 'specter' ? (t.url ? 'incog' : 'incog solo') : t.temporary ? 'tempMark' : '';
+  const size = mode === 'specter' ? (t.url ? 16 : 22) : 11;
+  return `<em class="typeMark ${badge}" title="${label}" role="img" aria-label="${label}">${icon(mode, size)}</em>`;
 }
 function audible(t) {
   return t.playing && t.volume !== 0;

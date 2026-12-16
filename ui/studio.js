@@ -56,6 +56,7 @@ function showCard(t, image = '') {
     });
 }
 function tabIcon(t) {
+  if (!t.url && tabModeIcon(t) === 'specter') return '';
   return t.favicon
     ? `<img width="19" height="19" alt="" src="data:image/png;base64,${t.favicon}">`
     : t.url

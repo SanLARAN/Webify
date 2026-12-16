@@ -43,6 +43,19 @@ const paths = {
   edit: 'M4 16 16 4l4 4L8 20H4ZM13 7l4 4',
 };
 function icon(k, s = 18, solid = false) {
+  if (k === 'specter') {
+    return `<em class="specter" aria-hidden="true" style="width:${s}px;height:${s}px">
+      <svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="white" stroke="none">
+        <g class="blink">
+          <rect x="3.5" y="7" width="7.5" height="10" rx="3.75"/>
+          <rect x="13" y="7" width="7.5" height="10" rx="3.75"/>
+          <g class="glance" fill="#121833">
+            <ellipse cx="7.25" cy="12" rx="2" ry="3"/>
+            <ellipse cx="16.75" cy="12" rx="2" ry="3"/>
+          </g>
+        </g>
+      </svg></em>`;
+  }
   return `<svg width="${s}" height="${s}" aria-hidden="true" viewBox="0 0 24 24" fill="${solid ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[k]}"/></svg>`;
 }
 function logo(key) {
@@ -199,7 +212,7 @@ function toolbar() {
   refreshTabList();
   $('#count').textContent = tabs.length;
   $('#mode').innerHTML =
-    icon(active.private ? 'private' : 'globe', 16) +
+    icon(tabModeIcon(active), 16) +
     (active.temporary ? 'Временная · расширения' : active.private ? 'Приватная вкладка' : 'Обычная вкладка');
   $('#identity').innerHTML =
     '<div class="avatar">' +
@@ -257,8 +270,8 @@ function toolbar() {
     `<button class="vpn ${vpn && !offline ? 'on' : ''}" data-act="vpn" title="VPN для Webify">${icon('vpn', 16)}${offline ? 'Сбой' : vpn ? 'VPN · вкл' : 'VPN'}</button>` +
     btn(
       'private',
-      active.private ? 'Приватная вкладка · сменить режим' : 'Новая приватная вкладка',
-      'private',
+      active.private ? tabModeLabel(active) + ' · сменить режим' : 'Новая приватная вкладка',
+      active.private ? tabModeIcon(active) : 'private',
       active.private ? 'selected' : '',
     ) +
     btn('menu', 'Меню');
@@ -449,7 +462,7 @@ function settings() {
       )
       .join(
         '',
-      )}</div><div class="box">${toggle('clock', 'Часы и дата')}${toggle('tiles', 'Быстрые ссылки')}${toggle('mascot', 'Маскот', 'На новой вкладке')}${toggle('pinterest', 'Pinterest', 'Чёрный интерфейс и выбор пинов по Alt + ЛКМ. Изменения действуют в новых вкладках.')}${toggle('motion', 'Плавные переходы')}${toggle('dense', 'Компактные вкладки')}${toggle('colorful', 'Цветные значки сайтов')}</div><h3>Вкладки и защита</h3><div class="box">${toggle('split', 'Две вкладки по щелчку колёсиком', 'Наведите мышь на одну из сторон, чтобы развернуть её.')}<label class="line">Задержка<select class="field" id="dwell">${[900, 1600, 3000, 5000].map((n) => '<option value="' + n + '" ' + (n === prefs.dwell ? 'selected' : '') + '>' + n / 1000 + ' с</option>').join('')}</select></label>${toggle('previews', 'Предпросмотр при наведении')}${toggle('adblock', 'Блокировать рекламу', 'Блокирует запросы к известным рекламным доменам. Обновите открытую страницу после изменения.')}</div><h3>Обновления</h3><div class="box">${toggle('updates', 'Проверять GitHub при запуске', 'Проверка через прямое подключение. Установка после подтверждения.')}${line('checkVersion', 'Проверить обновления', 'reload', 'v0.9.6')}</div><h3>Профиль и приватность</h3><div class="box">${line('import', 'Перенос данных', 'import')}${line('vault', 'Импортированные пароли', 'private')}${toggle('private', 'Приватные вкладки по умолчанию', 'После перезапуска можно восстановить только обычные вкладки.')}${toggle('passwords', 'Предлагать сохранять логины и пароли', 'Встроенный менеджер WebView2 в обычных вкладках. Отключение не удалит сохранённые данные.')}${toggle('otp', 'Коды из писем', 'Подстановка по нажатию в новых вкладках HTTPS.')}</div><h3>Поисковая система</h3>${searchChoices()}<div></div><small>Нажмите правой кнопкой на быструю ссылку, чтобы изменить или удалить её.</small>`,
+      )}</div><div class="box">${toggle('clock', 'Часы и дата')}${toggle('tiles', 'Быстрые ссылки')}${toggle('mascot', 'Маскот', 'На новой вкладке')}${toggle('pinterest', 'Pinterest', 'Чёрный интерфейс и выбор пинов по Alt + ЛКМ. Изменения действуют в новых вкладках.')}${toggle('motion', 'Плавные переходы')}${toggle('dense', 'Компактные вкладки')}${toggle('colorful', 'Цветные значки сайтов')}</div><h3>Вкладки и защита</h3><div class="box">${toggle('split', 'Две вкладки по щелчку колёсиком', 'Наведите мышь на одну из сторон, чтобы развернуть её.')}<label class="line">Задержка<select class="field" id="dwell">${[900, 1600, 3000, 5000].map((n) => '<option value="' + n + '" ' + (n === prefs.dwell ? 'selected' : '') + '>' + n / 1000 + ' с</option>').join('')}</select></label>${toggle('previews', 'Предпросмотр при наведении')}${toggle('adblock', 'Блокировать рекламу', 'Блокирует запросы к известным рекламным доменам. Обновите открытую страницу после изменения.')}</div><h3>Обновления</h3><div class="box">${toggle('updates', 'Проверять GitHub при запуске', 'Проверка через прямое подключение. Установка после подтверждения.')}${line('checkVersion', 'Проверить обновления', 'reload', 'v0.9.7')}</div><h3>Профиль и приватность</h3><div class="box">${line('import', 'Перенос данных', 'import')}${line('vault', 'Импортированные пароли', 'private')}${toggle('private', 'Приватные вкладки по умолчанию', 'После перезапуска можно восстановить только обычные вкладки.')}${toggle('passwords', 'Предлагать сохранять логины и пароли', 'Встроенный менеджер WebView2 в обычных вкладках. Отключение не удалит сохранённые данные.')}${toggle('otp', 'Коды из писем', 'Подстановка по нажатию в новых вкладках HTTPS.')}</div><h3>Поисковая система</h3>${searchChoices()}<div></div><small>Нажмите правой кнопкой на быструю ссылку, чтобы изменить или удалить её.</small>`,
     'wide',
   );
 }
@@ -459,7 +472,7 @@ function menu() {
     'menu',
     '',
     line('new', 'Новая вкладка', 'plus', 'Ctrl T') +
-      line('private', 'Режим вкладки', 'private', active.private ? 'Приватный' : 'Обычный') +
+      line('private', 'Режим вкладки', tabModeIcon(active), active.temporary ? 'Временный' : active.private ? 'Приватный' : 'Обычный') +
       line('history', 'История', 'history', 'Ctrl H') +
       line('bookmarks', 'Закладки', 'star') +
       line('import', 'Перенос данных') +
@@ -479,7 +492,7 @@ function menu() {
 function privacy() {
   dialog(
     'private',
-    active.private ? 'Приватная вкладка' : 'Обычная вкладка',
+    tabModeLabel(active),
     `<p>InPrivate работает без расширений. Для разрешённых расширений откройте отдельную временную вкладку. Они не скрывают ваш IP от сайтов. Скачанные файлы и закладки сохраняются.</p><div class="box">${toggle('private', 'Приватные вкладки по умолчанию', 'После перезапуска можно восстановить только обычные вкладки.')}</div>${action('incognito', 'Открыть приватную вкладку', 'primary full')}${temporaryButton()}${vpn ? '<p>Обычные вкладки доступны после отключения VPN.</p>' : action('regular', 'Открыть обычную вкладку', 'full')}`,
   );
 }
@@ -692,7 +705,7 @@ function act(raw) {
                   line(
                     'tab:' + x.id,
                     '<span class="ellipsis">' + esc(x.title) + '</span>',
-                    x.private ? 'private' : 'globe',
+                    tabModeIcon(x),
                   ) +
                   btn('close:' + x.id, 'Закрыть', 'close') +
                   '</div>',

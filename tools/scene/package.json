@@ -4,6 +4,7 @@
     "build": "esbuild mascot.js --bundle --minify --loader:.bin=binary --loader:.png=dataurl --outfile=../../ui/mascot.js"
   },
   "dependencies": {
+    "@paper-design/shaders": "0.0.84",
     "esbuild": "0.25.12",
     "playwright-core": "1.56.1",
     "three": "0.180.0"
