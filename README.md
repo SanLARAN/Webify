@@ -1,6 +1,12 @@
 # Webify 0.9.9 для Windows x64
 
-Распакуйте ZIP полностью и запустите `Webify.exe`. Оставьте рядом `WebView2Loader.dll` и `xray.exe`. Требуется [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Устанавливать Rust для запуска не нужно. Сборка экспериментальная, без подписи Windows Authenticode и аудита безопасности.
+[**Скачать установщик**](https://github.com/SanLARAN/Webify/releases/latest/download/Webify-Setup.exe)　·　[**Скачать ZIP**](https://github.com/SanLARAN/Webify/releases/latest/download/Webify-Windows-x64.zip)
+
+**Установщик** уже содержит браузер. Запустите `Webify-Setup.exe`, выберите папку и ярлыки, затем нажмите «Установить Webify». Установка действует для текущего пользователя. Чтобы добавить локальный чат, включите переключатель во время установки или снова откройте установщик. Загрузка чата потребует интернет и до 2,5 ГБ трафика. Если чат уже установлен, скачивать его повторно не нужно.
+
+**Версия в ZIP** запускается без установки. Распакуйте архив полностью и откройте `Webify.exe`. Оставьте рядом `WebView2Loader.dll` и `xray.exe`.
+
+Оба варианта используют один профиль Windows в `%LOCALAPPDATA%\Webify` и требуют [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Установленную версию можно удалить через «Параметры → Приложения». Профиль и локальные модели сохранятся. Сборка экспериментальная, без подписи Windows Authenticode и аудита безопасности.
 
 ## Что изменилось в 0.9.9
 
@@ -12,7 +18,7 @@
 
 ### Как подключить локальный чат
 
-Для первой установки скачайте [Install-Yste.ps1](https://github.com/SanLARAN/Webify/releases/download/v0.9.9/Install-Yste.ps1) из этого выпуска. Откройте PowerShell в папке со скриптом, запустите `.\Install-Yste.ps1` и перезапустите Webify. Права администратора не нужны. Скрипт загружает движок и два режима с GitHub и Hugging Face, проверяет SHA-256 и сохраняет файлы в `%LOCALAPPDATA%\Webify\Yste`. Оставьте около 4 ГБ свободного места. Если оба режима уже установлены, повторная установка не нужна. Во время диалога интернет не требуется.
+В установщике включите «Локальный чат с Yste». Для версии в ZIP скачайте [Install-Yste.ps1](https://github.com/SanLARAN/Webify/releases/download/v0.9.9/Install-Yste.ps1) из этого выпуска. Откройте PowerShell в папке со скриптом, запустите `.\Install-Yste.ps1` и перезапустите Webify. Права администратора не нужны. Скрипт загружает движок и два режима с GitHub и Hugging Face, проверяет SHA-256 и сохраняет файлы в `%LOCALAPPDATA%\Webify\Yste`. Оставьте около 4 ГБ свободного места. Если оба режима уже установлены, повторная установка не нужна. Во время диалога интернет не требуется.
 
 ## Что изменилось в 0.9.8
 
@@ -136,8 +142,10 @@ Enter работает в обеих строках. Если поисковик
 Нужны Rust stable x86_64-pc-windows-gnu с MinGW, PowerShell и Node.js для тестов интерфейса. Запустите из корня проекта:
 
 ```powershell
-./tools/package.ps1 -Test
+./tools/package.ps1 -Test -Setup
 ```
+
+С флагом `-Setup` скрипт также создаёт `dist/Webify-Setup.exe`. Если ZIP уже собран, запустите `./installer/build.ps1 -Test`. Для установщика нужны Rust stable x86_64-pc-windows-msvc, инструменты Visual C++, Windows SDK, Node.js и .NET SDK 10. Первый запуск загружает WiX 4.0.6 в `target/wix` и зависимости сцены. Подробности и тесты описаны в [installer/README.md](installer/README.md).
 
 Скрипт собирает файлы в dist/Webify-0.9.9 и создаёт dist/Webify-Windows-x64.zip. Флаг -Offline использует кэш Cargo и runtime/core.zip. Веб-интерфейс встроен в EXE, отдельный сервер разработки не нужен. Сайты открываются в отдельных дочерних представлениях. Команды оболочки принимает только локальный интерфейс.
 

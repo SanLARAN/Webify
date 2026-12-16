@@ -1,4 +1,4 @@
-param([switch]$Offline,[switch]$Test)
+param([switch]$Offline,[switch]$Test,[switch]$Setup)
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path -Parent $PSScriptRoot)
 $ProgressPreference = 'SilentlyContinue'
@@ -48,3 +48,6 @@ try {
 }
 Move-Item -LiteralPath $tempZip -Destination 'dist/Webify-Windows-x64.zip' -Force
 Get-FileHash dist/Webify-Windows-x64.zip
+if ($Setup) {
+    & ./installer/build.ps1 -Offline:$Offline -Test:$Test
+}
