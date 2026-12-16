@@ -40,6 +40,48 @@ body:is([data-wall='0'], [data-wall='1'], [data-wall='2'], [data-wall='3']) #hom
 .mono[data-wall='6'] #home {
   background: radial-gradient(ellipse, #0c0c1244, transparent 65%);
 }
+#aquarium {
+  display: none;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  width: 100%;
+  height: 100%;
+  background:
+    linear-gradient(#6fcaff08 1px, transparent 1px) center / 12px 12px,
+    linear-gradient(90deg, #6fcaff08 1px, transparent 1px) center / 12px 12px,
+    radial-gradient(ellipse at 29% -10%, #0630488a, transparent 65%),
+    radial-gradient(ellipse at 95% 100%, #081c4280, transparent 65%),
+    #030812;
+}
+.mono[data-wall='8']:not(.web) #aquarium {
+  display: block;
+}
+.mono[data-wall='8'] #home {
+  background: radial-gradient(ellipse, #030611ac, transparent 67%);
+}
+.mono[data-wall='8'] #companion {
+  filter: drop-shadow(0 0 7px #42c8fa42);
+}
+.wallPicker .sample[data-act='wall:8'] {
+  grid-column: span 3;
+  font-size: 13px;
+  padding: 10px;
+  background:
+    linear-gradient(#75cdff12 1px, transparent 1px) 0 0 / 8px 8px,
+    linear-gradient(90deg, #75cdff12 1px, transparent 1px) 0 0 / 8px 8px,
+    #061225 !important;
+}
+.wallPicker .sample[data-act='wall:8'] canvas {
+  position: absolute;
+  pointer-events: none;
+  top: 0;
+  left: 50%;
+  height: 78%;
+  max-width: 100%;
+  transform: translateX(-50%);
+  z-index: -1;
+}
 .web #home,
 .web #scene,
 .web.mono[data-wall='6'] #scene {
@@ -76,10 +118,11 @@ body:is([data-wall='0'], [data-wall='1'], [data-wall='2'], [data-wall='3']) #hom
 }
 .wallPicker {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 11px;
 }
 .wallPicker .sample {
+  grid-column: span 2;
   position: relative;
   min-width: 0;
   isolation: isolate;

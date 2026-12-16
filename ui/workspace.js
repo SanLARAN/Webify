@@ -118,14 +118,22 @@ function typeMark(t) {
   return `<em class="typeMark ${badge}" title="${label}" role="img" aria-label="${label}">${icon(mode, size)}</em>`;
 }
 function audible(t) {
-  return t.playing && t.volume !== 0;
+  return t.playing && !t.muted;
 }
 function soundMark(t) {
-  return audible(t)
-    ? '<strong class="eq" aria-label="Идёт звук" title="Идёт звук"><b></b><b></b><b></b><b></b></strong>'
-    : t.volume === 0
-      ? '<small class="silent" title="Звук выключен">×</small>'
-      : '';
+  if (!t.playing && !t.muted) return '';
+  const label = (t.muted ? 'Включить звук' : 'Выключить звук') + ' · ' + esc(t.title);
+  return `<button class="speaker" aria-label="${label}" title="${label} · ПКМ для настроек"
+    data-act="mute:${t.id}" aria-pressed="${!!t.muted}">
+    <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2">
+      <path class="cone" fill="currentColor" stroke="none" d="M2 9.5A1.5 1.5 0 0 1 3.5 8H6l5.1-4.1A.9.9 0 0 1 12.6 4.6v14.8a.9.9 0 0 1-1.5.7L6 16H3.5A1.5 1.5 0 0 1 2 14.5Z"/>
+      <g class="waves">
+        <path d="M16 8.5a5 5 0 0 1 0 7"/>
+        <path d="M16 8.5a5 5 0 0 1 0 7"/>
+      </g>
+      <path class="cross" pathLength="1" d="m16 9 6 6m0-6-6 6"/>
+    </svg>
+  </button>`;
 }
 function refreshTabList() {
   railTabs();
@@ -143,9 +151,13 @@ function tabRows() {
       if (!folders.has(t.group)) folders.set(t.group, []);
       folders.get(t.group).push(t);
     }
-    if (audible(t)) {
-      for (let p = t.parent; p; p = p.parent) if (p.folded) hiddenSound.set(p, t);
-      if (t.group?.folded) hiddenSound.set(t.group, t);
+    if (t.playing || t.muted) {
+      // Keep muted children reachable, but give playing children priority.
+      const mark = (owner) => {
+        if (owner?.folded && (!hiddenSound.has(owner) || audible(t))) hiddenSound.set(owner, t);
+      };
+      for (let p = t.parent; p; p = p.parent) mark(p);
+      mark(t.group);
     }
   }
   let selected = active;
@@ -158,7 +170,7 @@ function tabRows() {
         kids = children.get(t) || [],
         folded = !!t.folded;
       const hidden = hiddenSound.get(t);
-      const mix = audible(t) ? t : hidden || t;
+      const mix = !hidden || audible(t) || (t.muted && !audible(hidden)) ? t : hidden;
       const fold = kids.length
         ? `<button class="branchControl twist" aria-expanded="${!folded}" title="${folded ? 'Развернуть' : 'Свернуть'} ветку" data-act="branch:${t.id}">${icon('down', 13)}</button>`
         : '';
@@ -168,8 +180,7 @@ function tabRows() {
       html.push(`<div class="twig ${depth ? 'nested' : ''} ${t === selected ? 'selectedRow' : ''}" style="--level:${Math.min(depth, 4)}">
       ${fold}<button class="tab ${t === active ? 'active' : ''}" data-item="${t.id}" data-act="tab:${t.id}" title="${esc(t.title)}"><div class="siteMark">${tabIcon(t)}${typeMark(t)}</div>
       <span>${esc(t.title)}</span>${folded && kids.length ? '<small class="branchCount">' + kids.length + '</small>' : ''}
-      ${t.url || hidden ? `<i class="mixButton ${audible(mix) || mix.volume === 0 ? 'showSound' : ''}" data-act="media:${mix.id}" title="${hidden ? 'В ветке · ' + esc(mix.title) : 'Звук, видео и VPN'}">${soundMark(mix) || icon('sound', 14)}</i>` : ''}
-      </button>${dissolve}<button class="branchControl kill" title="Закрыть вкладку" aria-label="Закрыть вкладку" data-act="close:${t.id}">${icon('close', 13)}</button></div>`);
+      </button>${soundMark(mix) || (t.url ? btn('media:' + t.id, 'Звук, видео и VPN', 'settings', 'mixButton') : '')}${dissolve}<button class="branchControl kill" title="Закрыть вкладку" aria-label="Закрыть вкладку" data-act="close:${t.id}">${icon('close', 13)}</button></div>`);
       if (!folded) for (let i = kids.length - 1; i >= 0; i--) queue.push([kids[i], depth + 1]);
     }
     return html.join('');
@@ -182,7 +193,7 @@ function tabRows() {
       const roots = folders.get(g);
       if (!roots) return '';
       folders.delete(g);
-      return `<section class="bundle" data-group="${g.id}"><div class="row"><button class="folder" data-act="fold:${g.id}">${icon('folder', 17)}<span class="ellipsis">${esc(g.name)}</span>${hiddenSound.has(g) ? soundMark(hiddenSound.get(g)) : ''}<small>${tabs.filter((x) => x.group === g).length}</small></button>${btn('rename:' + g.id, 'Управление папкой', 'edit')}</div><div class="children" ${g.folded ? 'hidden' : ''}>${render(roots)}</div></section>`;
+      return `<section class="bundle" data-group="${g.id}"><div class="row"><button class="folder" data-act="fold:${g.id}">${icon('folder', 17)}<span class="ellipsis">${esc(g.name)}</span><small>${tabs.filter((x) => x.group === g).length}</small></button>${hiddenSound.has(g) ? soundMark(hiddenSound.get(g)) : ''}${btn('rename:' + g.id, 'Управление папкой', 'edit')}</div><div class="children" ${g.folded ? 'hidden' : ''}>${render(roots)}</div></section>`;
     })
     .join('');
 }

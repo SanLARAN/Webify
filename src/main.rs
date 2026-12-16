@@ -65,6 +65,7 @@ fn asset(path: &str) -> (&'static str, &'static [u8]) {
         "/mascot.js" => ("text/javascript", include_bytes!("../ui/mascot.js")),
         "/revamp.css" => ("text/css", include_bytes!("../ui/revamp.css")),
         "/start.js" => ("text/javascript", include_bytes!("../ui/start.js")),
+        "/aquarium.js" => ("text/javascript", include_bytes!("../ui/aquarium.js")),
         "/art.js" => ("text/javascript", include_bytes!("../ui/art.js")),
         "/workspace.js" => ("text/javascript", include_bytes!("../ui/workspace.js")),
         "/store.js" => ("text/javascript", include_bytes!("../ui/store.js")),

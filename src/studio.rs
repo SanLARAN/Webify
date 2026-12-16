@@ -390,6 +390,14 @@ impl App {
                     }
                     return Err(e);
                 }
+                if v["muted"] == true {
+                    unsafe {
+                        self.pages[&id]
+                            .webview()
+                            .cast::<ICoreWebView2_8>()?
+                            .SetIsMuted(true)?;
+                    }
+                }
                 self.layout();
                 self.emit(json!({"event":"route","id":id,"direct":direct}));
             }
@@ -397,13 +405,24 @@ impl App {
                 if let Some(page) = self.pages.get(&id) {
                     let cmd = text(v, "cmd");
                     ensure!(
-                        matches!(cmd, "volume" | "pip" | "captions" | "tracks" | "motion"),
+                        matches!(
+                            cmd,
+                            "mute" | "volume" | "pip" | "captions" | "tracks" | "motion"
+                        ),
                         "Неизвестная команда"
                     );
-                    if cmd == "volume" {
-                        let mute = v["value"].as_f64() == Some(0.);
+                    if matches!(cmd, "mute" | "volume") {
+                        let mute = if cmd == "mute" {
+                            v["value"].as_bool().context("Ожидался флаг звука")?
+                        } else {
+                            v["muted"] == true || v["value"].as_f64() == Some(0.)
+                        };
                         unsafe {
                             page.webview().cast::<ICoreWebView2_8>()?.SetIsMuted(mute)?;
+                        }
+                        // A quick mute must leave each player's own volume intact.
+                        if cmd == "mute" {
+                            return Ok(());
                         }
                     }
                     page.evaluate_script(&format!(

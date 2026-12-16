@@ -462,7 +462,7 @@ function settings() {
       )
       .join(
         '',
-      )}</div><div class="box">${toggle('clock', 'Часы и дата')}${toggle('tiles', 'Быстрые ссылки')}${toggle('mascot', 'Маскот', 'На новой вкладке')}${toggle('pinterest', 'Pinterest', 'Чёрный интерфейс и выбор пинов по Alt + ЛКМ. Изменения действуют в новых вкладках.')}${toggle('motion', 'Плавные переходы')}${toggle('dense', 'Компактные вкладки')}${toggle('colorful', 'Цветные значки сайтов')}</div><h3>Вкладки и защита</h3><div class="box">${toggle('split', 'Две вкладки по щелчку колёсиком', 'Наведите мышь на одну из сторон, чтобы развернуть её.')}<label class="line">Задержка<select class="field" id="dwell">${[900, 1600, 3000, 5000].map((n) => '<option value="' + n + '" ' + (n === prefs.dwell ? 'selected' : '') + '>' + n / 1000 + ' с</option>').join('')}</select></label>${toggle('previews', 'Предпросмотр при наведении')}${toggle('adblock', 'Блокировать рекламу', 'Блокирует запросы к известным рекламным доменам. Обновите открытую страницу после изменения.')}</div><h3>Обновления</h3><div class="box">${toggle('updates', 'Проверять GitHub при запуске', 'Проверка через прямое подключение. Установка после подтверждения.')}${line('checkVersion', 'Проверить обновления', 'reload', 'v0.9.7')}</div><h3>Профиль и приватность</h3><div class="box">${line('import', 'Перенос данных', 'import')}${line('vault', 'Импортированные пароли', 'private')}${toggle('private', 'Приватные вкладки по умолчанию', 'После перезапуска можно восстановить только обычные вкладки.')}${toggle('passwords', 'Предлагать сохранять логины и пароли', 'Встроенный менеджер WebView2 в обычных вкладках. Отключение не удалит сохранённые данные.')}${toggle('otp', 'Коды из писем', 'Подстановка по нажатию в новых вкладках HTTPS.')}</div><h3>Поисковая система</h3>${searchChoices()}<div></div><small>Нажмите правой кнопкой на быструю ссылку, чтобы изменить или удалить её.</small>`,
+      )}</div><div class="box">${toggle('clock', 'Часы и дата')}${toggle('tiles', 'Быстрые ссылки')}${toggle('mascot', 'Маскот', 'На новой вкладке')}${toggle('pinterest', 'Pinterest', 'Чёрный интерфейс и выбор пинов по Alt + ЛКМ. Изменения действуют в новых вкладках.')}${toggle('motion', 'Плавные переходы')}${toggle('dense', 'Компактные вкладки')}${toggle('colorful', 'Цветные значки сайтов')}</div><h3>Вкладки и защита</h3><div class="box">${toggle('split', 'Две вкладки по щелчку колёсиком', 'Наведите мышь на одну из сторон, чтобы развернуть её.')}<label class="line">Задержка<select class="field" id="dwell">${[900, 1600, 3000, 5000].map((n) => '<option value="' + n + '" ' + (n === prefs.dwell ? 'selected' : '') + '>' + n / 1000 + ' с</option>').join('')}</select></label>${toggle('previews', 'Предпросмотр при наведении')}${toggle('adblock', 'Блокировать рекламу', 'Блокирует запросы к известным рекламным доменам. Обновите открытую страницу после изменения.')}</div><h3>Обновления</h3><div class="box">${toggle('updates', 'Проверять GitHub при запуске', 'Проверка через прямое подключение. Установка после подтверждения.')}${line('checkVersion', 'Проверить обновления', 'reload', 'v0.9.8')}</div><h3>Профиль и приватность</h3><div class="box">${line('import', 'Перенос данных', 'import')}${line('vault', 'Импортированные пароли', 'private')}${toggle('private', 'Приватные вкладки по умолчанию', 'После перезапуска можно восстановить только обычные вкладки.')}${toggle('passwords', 'Предлагать сохранять логины и пароли', 'Встроенный менеджер WebView2 в обычных вкладках. Отключение не удалит сохранённые данные.')}${toggle('otp', 'Коды из писем', 'Подстановка по нажатию в новых вкладках HTTPS.')}</div><h3>Поисковая система</h3>${searchChoices()}<div></div><small>Нажмите правой кнопкой на быструю ссылку, чтобы изменить или удалить её.</small>`,
     'wide',
   );
 }
@@ -674,6 +674,9 @@ function act(raw) {
     case 'resetPhoto':
       customize({ photo: null });
       break;
+    case 'mute':
+      toggleTabMute(t);
+      break;
     case 'media':
       mediaPanel(t || active, t ? null : $('#actions [data-act="media"]'));
       break;
@@ -774,6 +777,7 @@ function act(raw) {
       active.playing = false;
       active.direct = false;
       active.volume = undefined;
+      active.muted = false;
       active.search = null;
       active.missing = false;
       post('close', { id: active.id, keepTemporary: !!active.temporary });
@@ -1468,7 +1472,9 @@ window.receive = (m) => {
           if (!prefs.motion) post('media', { id: t.id, cmd: 'motion', value: false });
           post('favicon', { id: t.id });
           setTimeout(() => photograph(t), 650);
-          if (t.volume != null) post('media', { id: t.id, cmd: 'volume', value: t.volume / 100 });
+          if (t.volume != null)
+            post('media', { id: t.id, cmd: 'volume', value: t.volume / 100, muted: !!t.muted });
+          else if (t.muted) post('media', { id: t.id, cmd: 'mute', value: true });
           if (duo && [duo.left, duo.right].includes(t))
             post('panes', { id: duo.left.id, ratio: duo.ratio, refresh: true });
         }

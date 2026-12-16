@@ -7,7 +7,7 @@
   pointer-events: none;
 }
 .wallPicker .sample[data-act='wall:7'] {
-  grid-column: 1/-1;
+  grid-column: span 3;
   background:
     radial-gradient(ellipse 29% 92% at 58% 104%, #ffe4a3 27%, #eac17d 57%, #d1fff6 62%, transparent 73%),
     linear-gradient(112deg, #01426a, #16c3c4 48%, #007fa4) !important;

@@ -67,7 +67,7 @@ function railTabs() {
   const html = tabs
     .map(
       (t) =>
-        `<button class="railTab${t === active ? ' chosen' : ''}" data-item="${t.id}" data-act="tab:${t.id}" aria-label="${esc(t.title)}">${tabIcon(t)}${typeMark(t)}${soundMark(t)}</button>`,
+        `<div class="railEntry"><button class="railTab${t === active ? ' chosen' : ''}" data-item="${t.id}" data-act="tab:${t.id}" aria-label="${esc(t.title)}">${tabIcon(t)}${typeMark(t)}</button>${soundMark(t)}</div>`,
     )
     .join('');
   if ($('#railTabs').innerHTML !== html) {
@@ -98,10 +98,11 @@ function bindStudio() {
     root.addEventListener('pointerdown', clearPreview);
     root.addEventListener('wheel', clearPreview);
     root.addEventListener('contextmenu', (e) => {
-      const el = e.target.closest('[data-item]');
-      if (el) {
+      const button = e.target.closest('.speaker, .mixButton, [data-item]');
+      if (button) {
         e.preventDefault();
-        mediaPanel(tabs.find((t) => t.id === +el.dataset.item));
+        const id = Number(button.dataset.item || button.dataset.act.split(':')[1]);
+        mediaPanel(tabs.find((t) => t.id === id));
       }
     });
   }
@@ -266,20 +267,37 @@ function closeMixer() {
   mixSequence++;
   post('card', { hide: true });
 }
+function toggleTabMute(t) {
+  if (!t?.url) return;
+  const focused = document.activeElement.closest('.speaker');
+  const area = focused?.closest('nav, #tabs');
+  closeMixer();
+  t.muted = !t.muted;
+  post('media', { id: t.id, cmd: 'mute', value: t.muted });
+  refreshTabList();
+  for (const button of document.querySelectorAll(`.speaker[data-act="mute:${t.id}"]`))
+    button.classList.add('toggled');
+  if (area) {
+    const next = area.querySelector(`[data-act="mute:${t.id}"]`) || area.querySelector(`[data-item="${t.id}"]`);
+    next?.focus({ preventScroll: true });
+  }
+}
 function mediaPanel(t, anchor) {
   if (!t?.url) return;
   clearPreview();
   clearTimeout(hoverTimer);
-  const el = [...document.querySelectorAll('[data-item="' + t.id + '"]')].find((x) => x.offsetWidth);
+  const el = [...document.querySelectorAll(`[data-item="${t.id}"], [data-act="mute:${t.id}"]`)]
+    .find((x) => x.offsetWidth && getComputedStyle(x).visibility === 'visible');
   const r = el?.getBoundingClientRect();
   const y = r && r.top > 0 && r.top < innerHeight ? r.top - 8 : 65;
   mediaId = t.id;
+  const live = { id: t.id, seq: ++mixSequence, volume: t.muted ? 0 : (t.volume ?? 100), prior: t.volume ?? 100 };
   if (anchor) {
     const rect = anchor.getBoundingClientRect();
     return post('card', {
       x: rect.left + (rect.width - 224) / 2,
       y: rect.bottom + 6,
-      live: { id: t.id, seq: ++mixSequence, volume: t.volume ?? 100, slider: true },
+      live: { ...live, slider: true },
     });
   }
   post('card', {
@@ -292,7 +310,7 @@ function mediaPanel(t, anchor) {
           ? 'Исключение сайта'
           : 'Подключён'
       : 'Подключить ↗',
-    live: { id: t.id, seq: ++mixSequence, volume: t.volume ?? 100, direct: !!t.direct, vpn: !!vpn },
+    live: { ...live, direct: !!t.direct, vpn: !!vpn },
   });
 }
 function mixCommand(t, m) {
@@ -300,14 +318,20 @@ function mixCommand(t, m) {
   const id = t.id,
     cmd = m.cmd;
   if (cmd === 'volume') {
-    t.volume = Math.min(100, Math.max(0, Number(m.value) || 0));
-    post('media', { id, cmd, value: t.volume / 100 });
+    const level = Math.min(100, Math.max(0, Number(m.value) || 0));
+    const nativeOnly = !level || (t.muted && level === (t.volume ?? 100));
+    t.muted = level === 0;
+    if (nativeOnly) post('media', { id, cmd: 'mute', value: t.muted });
+    else {
+      t.volume = level;
+      post('media', { id, cmd, value: level / 100 });
+    }
     refreshTabList();
     return;
   }
   closeMixer();
   if (cmd === 'vpn') return act('vpn');
-  if (cmd === 'route') return post('route', { id, direct: !t.direct, url: t.url, otp: prefs.otp });
+  if (cmd === 'route') return post('route', { id, direct: !t.direct, url: t.url, otp: prefs.otp, muted: !!t.muted });
   if (cmd === 'pip' || cmd === 'tracks' || cmd === 'file') {
     if (t !== active) select(t);
     if (cmd === 'file') {

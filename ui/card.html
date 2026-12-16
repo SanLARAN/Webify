@@ -271,6 +271,7 @@
       let box = $('#scene');
       box.textContent = '✳';
       if (live) {
+        prior = live.prior || live.volume || 100;
         level(live.volume);
         if (live.slider) $('#loudness').focus();
         $('#network').className = '';
@@ -284,6 +285,7 @@
       }
     };
     $('#loudness').oninput = (e) => {
+      if (+e.target.value) prior = +e.target.value;
       level(+e.target.value);
       emit('volume', +e.target.value);
     };

@@ -3,6 +3,43 @@ use std::io::{BufRead, BufReader, Write};
 use tao::platform::{run_return::EventLoopExtRunReturn, windows::EventLoopBuilderExtWindows};
 
 #[test]
+fn mute_only_target_tab() -> Result<()> {
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_8;
+    use windows::core::Interface;
+    use wry::WebViewExtWindows;
+
+    let dir = tempfile::tempdir()?;
+    let events = EventLoopBuilder::<Msg>::with_user_event()
+        .with_any_thread(true)
+        .build();
+    let window = WindowBuilder::new().with_visible(false).build(&events)?;
+    let mut ctx = WebContext::new(Some(dir.path().join("test")));
+    let mut blank = || {
+        WebViewBuilder::new_with_web_context(&mut ctx)
+            .with_html("<html></html>")
+            .build_as_child(&window)
+    };
+    let (shell, a, b) = (blank()?, blank()?, blank()?);
+    let mut app = App::new(window, shell, events.create_proxy(), dir.path().to_owned());
+    app.pages.insert(1, a);
+    app.pages.insert(2, b);
+    for muted in [true, false] {
+        app.studio("media", 2, &json!({"cmd":"mute", "value":muted}))?;
+        for id in [1, 2] {
+            let mut value = windows::core::BOOL::default();
+            unsafe {
+                app.pages[&id]
+                    .webview()
+                    .cast::<ICoreWebView2_8>()?
+                    .IsMuted(&mut value)?;
+            }
+            assert_eq!(value.as_bool(), id == 2 && muted);
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn webview_http_status() -> Result<()> {
     let server = std::net::TcpListener::bind("127.0.0.1:0")?;
     let base = format!("http://{}", server.local_addr()?);

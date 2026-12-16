@@ -53,16 +53,9 @@
   background: var(--accent);
   border-radius: 2px;
 }
-.railTab i {
-  font-style: normal;
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  background: #c45458;
-  border-radius: 20px;
-  line-height: 14px;
-  width: 14px;
-  color: #fff;
+.railEntry {
+  position: relative;
+  flex: none;
 }
 #personal .profileCover .btn {
   display: none;
@@ -116,7 +109,7 @@
   object-fit: cover;
   border-radius: 50%;
 }
-#tabs .tab:not(:hover):not(:focus-within) .mixButton {
+#tabs .twig:not(:hover):not(:focus-within) .mixButton {
   display: none;
 }
 #dwell {
@@ -305,6 +298,10 @@ dialog[open]::backdrop {
   opacity: 0;
   pointer-events: none;
 }
+/* Keep the speaker under the pointer when the branch controls appear. */
+#side .twig:has(.speaker):not(:hover):not(:focus-within) .release {
+  position: static;
+}
 #side .branchCount {
   color: var(--muted);
   font-size: 11px;
@@ -382,10 +379,10 @@ dialog[open]::backdrop {
 .specter .glance {
   animation: ghostLook 3.9s ease-in-out infinite;
 }
-:is(.twig, .railTab):nth-child(even) .specter .glance {
+:is(.twig, .railEntry):nth-child(even) .specter .glance {
   animation-delay: -1.7s;
 }
-:is(.twig, .railTab):nth-child(3n) .specter .blink {
+:is(.twig, .railEntry):nth-child(3n) .specter .blink {
   animation-delay: -1.3s;
 }
 @keyframes ghostMesh {
@@ -405,70 +402,82 @@ dialog[open]::backdrop {
   59%, 66% { transform: translate(0, -1.25px); }
   70%, 91% { transform: translateX(1.65px); }
 }
-.eq,
-.silent {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  color: #44dfa7;
-  height: 16px;
-  width: 17px;
-}
-.eq b {
-  height: 13px;
-  width: 2px;
-  background: currentColor;
-  border-radius: 5px;
-  animation: soundtrack 0.7s ease-in-out infinite alternate;
-}
-.eq b:nth-child(2) {
-  height: 9px;
-  animation-delay: -0.45s;
-}
-.eq b:nth-child(3) {
-  height: 15px;
-  animation-delay: -0.28s;
-}
-.eq b:nth-child(4) {
-  height: 8px;
-  animation-delay: -0.1s;
-}
-@keyframes soundtrack {
-  from {
-    transform: scaleY(0.28);
-  }
-  to {
-    transform: scaleY(1);
-  }
-}
-.railTab :is(.eq, .silent) {
-  position: absolute;
-  left: -4px;
-  top: 0;
-  background: #111;
-  border-radius: 6px;
-}
-.silent {
-  color: var(--muted);
-  font-size: 16px;
-}
-#side #tabs .mixButton.showSound {
+#side .mixButton,
+.speaker {
   display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  border-radius: 8px;
 }
-[data-theme='light'] #side .eq {
+#side .mixButton svg {
+  width: 15px;
+}
+.speaker {
+  color: #62ddbc;
+}
+[data-theme='light'] #side .speaker {
   color: #067052;
 }
-#side .mixButton {
-  flex: none;
+.speaker[aria-pressed='true'] {
+  color: #ffa494;
 }
-@media (prefers-reduced-motion: reduce) {
-  .eq b {
-    animation: none;
-  }
+[data-theme='light'] #side .speaker[aria-pressed='true'] {
+  color: #b33439;
 }
-[data-motion='off'] .eq b {
-  animation: none;
+.railEntry .speaker {
+  position: absolute;
+  left: -5px;
+  top: -3px;
+  width: 20px;
+  height: 20px;
+  background: #17181d;
+  border: 1px solid #ffffff24;
+}
+.railEntry .speaker:hover {
+  background: #33343c;
+}
+.railEntry .speaker svg {
+  width: 15px;
+  height: 15px;
+}
+.speaker .cross,
+.speaker[aria-pressed='true'] .waves {
+  display: none;
+}
+.speaker[aria-pressed='true'] .cross {
+  display: block;
+  stroke-dasharray: 1;
+}
+.speaker.toggled[aria-pressed='true'] .cross {
+  animation: drawMute .28s var(--ease);
+}
+.speaker.toggled .cone {
+  transform-origin: 7px 12px;
+  animation: damp .32s var(--ease);
+}
+.speaker .waves path {
+  transform-origin: 13px 12px;
+  vector-effect: non-scaling-stroke;
+  stroke-width: 1.5;
+  animation: carrySound 1.45s ease-out infinite;
+}
+.speaker .waves path + path {
+  transform: translateX(1px) scale(1.7);
+  animation-delay: -.725s;
+}
+@keyframes carrySound {
+  from { transform: translateX(-1px) scale(.46); opacity: 0; }
+  21% { opacity: 1; }
+  59% { opacity: .94; }
+  to { transform: translateX(1.6px) scale(1.86); opacity: 0; }
+}
+@keyframes drawMute {
+  from { stroke-dashoffset: 1; opacity: 0; }
+}
+@keyframes damp {
+  0%, 100% { transform: scale(1); }
+  40% { transform: translateX(-1px) scale(.78); }
 }
 #chromeSearch #downloadChrome {
   background: #19191b;

@@ -7,6 +7,7 @@ const palettes = [
   ['Мои обои'],
   ['Глифы', '#0b0b12', '#201e33', '#968bea'],
   ['Остров', '#025275', '#16b9be', '#f7d997'],
+  ['ASCII Aquarium', '#03070f', '#052139', '#117a91'],
 ];
 function landscape(index) {
   document.body.dataset.wall = String(index);

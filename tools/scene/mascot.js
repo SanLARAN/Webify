@@ -5,6 +5,7 @@ import './glyph.ts';
 import './island.js';
 import { yste } from './character.js';
 import './lost.js';
+import { asciiPass } from './ascii.js';
 import * as T from 'three';
 
 const canvas = document.querySelector('#companion');
@@ -22,8 +23,15 @@ function create() {
   const scene = new T.Scene();
   renderer.localClippingEnabled = true;
   const { body, head, hands, sill } = yste(scene, () => {
-    if (visible) renderer.render(scene, camera);
+    if (visible) paint();
   });
+  let ascii;
+  function paint() {
+    if (document.body.dataset.wall === '8') {
+      ascii ??= asciiPass(renderer);
+      ascii(scene, camera);
+    } else renderer.render(scene, camera);
+  }
   let tx = -0.25,
     ty = 0.12,
     x = tx,
@@ -74,7 +82,7 @@ function create() {
       g.position.y = sill + 0.06 * Math.sin(a * Math.PI) + wave * 0.36;
       g.rotation.z = wave * Math.sin(ms * 0.017) * 0.52;
     });
-    renderer.render(scene, camera);
+    paint();
   }
   function sync() {
     const show =

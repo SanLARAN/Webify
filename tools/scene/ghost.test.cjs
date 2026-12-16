@@ -41,7 +41,7 @@ const assert = require('node:assert/strict');
       assert.equal(await page.locator(root + ' .tempMark').count(), 1);
       assert.equal(await page.locator(root + ' .solo').count(), 1);
       assert.equal(await page.locator(root + ' [data-item="2"] img').count(), 1);
-      assert.equal(await page.locator(root + ' [data-item="2"] .eq').count(), 1);
+      assert.equal(await page.locator(root + ' [data-act="mute:2"]').count(), 1);
     }
     assert.ok(await page.locator('#actions .specter').isVisible());
     const ghost = page.locator('#tabs .solo .specter');

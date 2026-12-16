@@ -81,10 +81,10 @@ const assert = require('node:assert/strict');
     assert.equal(await p.locator('#tabs .nested').count(), 3);
     assert.equal(await p.locator('#tabs .siteMark img').count(), 5);
     assert.equal(await p.locator('#tabs .incog').count(), 1);
-    assert.ok(await p.locator('#tabs [data-item="2"] .eq').isVisible());
+    assert.ok(await p.locator('#tabs [data-act="mute:2"]').isVisible());
     await click('branch:1');
     assert.equal(await p.locator('#tabs .nested').count(), 0);
-    assert.ok(await p.locator('#tabs [data-item="1"] .eq').isVisible());
+    assert.ok(await p.locator('#tabs .twig:has([data-item="1"]) [data-act="mute:2"]').isVisible());
     const saved = await p.evaluate(() => calls.filter((c) => c.op === 'session').at(-1).tabs);
     assert.deepEqual(
       saved.map((t) => t.parent),
@@ -97,9 +97,9 @@ const assert = require('node:assert/strict');
     assert.equal(await p.evaluate(() => tabs[2].parent.id), 1);
     await p.click('#collapse button');
     await shot('rail', 105);
-    assert.ok(await p.locator('#railTabs [data-item="2"] .eq').isVisible());
+    assert.ok(await p.locator('#railTabs [data-act="mute:2"]').isVisible());
     await p.evaluate(() => receive({ event: 'audio', id: 2, playing: false }));
-    assert.equal(await p.locator('#railTabs .eq').count(), 0);
+    assert.equal(await p.locator('#railTabs .speaker').count(), 0);
     await init(saved);
     await click('resumeTabs');
     assert.deepEqual(await p.evaluate(() => tabs.map((t) => t.parent?.url)), [
