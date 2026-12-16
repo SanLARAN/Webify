@@ -91,6 +91,7 @@ pub fn keys(view: &WebView, proxy: Proxy) -> Result<()> {
                     (true, 82) | (_, 116) => "reload",
                     (true, 68) => "bookmark",
                     (true, 72) => "history",
+                    (true, 74) => "downloads",
                     (true, 9) if shift => "prev",
                     (true, 9) => "next",
                     (true, 80) if shift => "private",
@@ -195,6 +196,7 @@ pub fn create_mode(
         builder = builder.with_initialization_script(include_str!("../ui/otp.js"));
     }
     if id != 0 && id != crate::CHROME {
+        builder = builder.with_initialization_script_for_main_only(include_str!("../ui/media-guard.js"), false);
         builder = builder.with_initialization_script(concat!(
             "(() => {\n",
             include_str!("../ui/captions.js"),
@@ -212,7 +214,7 @@ pub fn create_mode(
                 send(&p, json!({"event":"middle","id":id,"url":raw}));
             } else if matches!(
                 req.body().as_str(),
-                "pane-enter" | "pane-leave" | "noVideo" | "noCaptions" | "pipFailed"
+                "hasMedia" | "noMedia" | "page-enter" | "pane-enter" | "pane-leave" | "noVideo" | "noCaptions" | "pipFailed"
             ) {
                 send(&p, json!({"event":req.body(),"id":id}));
             } else if otp && matches!(req.body().as_str(), "otp" | "hide") {

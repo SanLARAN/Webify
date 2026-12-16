@@ -17,7 +17,7 @@ const assert = require('node:assert/strict');
     await page.evaluate(() => {
       receive({
         event: 'init',
-        prefs: { done: true, private: false, compact: false, wall: 7, motion: true, theme: 'dark' },
+        prefs: { done: true, autoSidebar: false, private: false, compact: false, wall: 7, motion: true, theme: 'dark' },
       });
       newTab('https://example.org/', true);
       receive({ event: 'title', id: active.id, title: 'Пример сайта' });

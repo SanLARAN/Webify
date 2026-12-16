@@ -512,3 +512,140 @@ fn action_window() -> Result<()> {
     assert!(app.popup_addon(&request).is_err());
     Ok(())
 }
+
+#[test]
+fn sleep_and_download() -> Result<()> {
+    use webview2_com::{DownloadStartingEventHandler, Microsoft::Web::WebView2::Win32::*};
+    use windows::core::{HSTRING, Interface};
+    use wry::WebViewExtWindows;
+    let server = std::net::TcpListener::bind("127.0.0.1:0")?;
+    let url = format!("http://{}/", server.local_addr()?);
+    std::thread::spawn(move || {
+        for mut c in server.incoming().flatten().take(6) {
+            std::thread::spawn(move || {
+                let mut r = BufReader::new(&c);
+                let mut request = String::new();
+                if r.read_line(&mut request).is_err() {
+                    return;
+                }
+                for line in r.lines().map_while(Result::ok) {
+                    if line.is_empty() {
+                        break;
+                    }
+                }
+                if request.starts_with("GET /sample ") {
+                    let _ = write!(
+                        c,
+                        "HTTP/1.1 200 OK\r\nContent-Disposition: attachment; filename=\"test.txt\"\r\nContent-Type: text/plain\r\nContent-Length: 65536\r\nConnection: close\r\n\r\n"
+                    );
+                    for _ in 0..64 {
+                        let _ = c.write_all(&[b'a'; 1024]);
+                        std::thread::sleep(Duration::from_millis(28));
+                    }
+                } else {
+                    let html = "<html><a href='/sample' download>test</a></html>";
+                    let _ = write!(
+                        c,
+                        "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{html}",
+                        html.len()
+                    );
+                }
+            });
+        }
+    });
+    let dir = tempfile::tempdir()?;
+    let mut events = EventLoopBuilder::<Msg>::with_user_event()
+        .with_any_thread(true)
+        .build();
+    let window = WindowBuilder::new().with_visible(false).build(&events)?;
+    let mut ctx = WebContext::new(Some(dir.path().join("shell")));
+    let shell = WebViewBuilder::new_with_web_context(&mut ctx)
+        .with_html("<html></html>")
+        .build_as_child(&window)?;
+    let mut app = App::new(window, shell, events.create_proxy(), dir.path().to_owned());
+    let view = browser::create(
+        &mut app.normal,
+        PageOptions {
+            proxy: events.create_proxy(),
+            window: &app.window,
+            id: 1,
+            url: &url,
+            private: false,
+            otp: false,
+            pinterest: false,
+            passwords: false,
+            port: None,
+            bypass: "",
+        },
+    )?;
+    let file = dir.path().join("test.txt");
+    let destination = HSTRING::from(file.as_os_str());
+    unsafe {
+        view.webview()
+            .cast::<ICoreWebView2_4>()?
+            .add_DownloadStarting(
+                &DownloadStartingEventHandler::create(Box::new(move |_, args| {
+                    args.unwrap().SetResultFilePath(&destination)
+                })),
+                &mut 0,
+            )?;
+    }
+    app.downloads
+        .attach(&view, 1, false, events.create_proxy())?;
+    app.pages.insert(1, view);
+    let deadline = Instant::now() + Duration::from_secs(22);
+    let mut entered = false;
+    let (mut slept, mut paused, mut started, mut done) = (false, false, false, false);
+    events.run_return(|event, _, flow| {
+        *flow = ControlFlow::WaitUntil(deadline);
+        if Instant::now() >= deadline {
+            *flow = ControlFlow::Exit;
+            return;
+        }
+        match event {
+            Event::UserEvent(Msg::Ui(v)) if v["event"] == "page-enter" => entered = true,
+            Event::UserEvent(Msg::Ui(v)) if v["event"] == "noMedia" && !started => {
+                started = true;
+                app.tab_power(1, true, 1).unwrap();
+            }
+            Event::UserEvent(Msg::Ui(v)) if v["event"] == "slept" => {
+                slept = v["sleeping"] == true;
+                app.tab_power(1, false, 2).unwrap();
+                app.pages[&1].set_visible(true).unwrap();
+                app.pages[&1]
+                    .evaluate_script("document.dispatchEvent(new PointerEvent('pointerenter')); document.querySelector('a').click()")
+                    .unwrap();
+            }
+            Event::UserEvent(Msg::Transfer(key)) => {
+                if let Some(item) = app.downloads.update(&key, dir.path()).unwrap() {
+                    let state = text(&item, "status");
+                    println!("transfer {state} {}", item["bytes"]);
+                    match state {
+                        "active" if !paused && item["bytes"].as_i64().unwrap() > 0 => {
+                            assert!(app.downloads.busy(1));
+                            app.downloads.command(dir.path(), "pause", &key).unwrap();
+                        }
+                        "paused" => {
+                            paused = true;
+                            app.downloads.command(dir.path(), "resume", &key).unwrap();
+                        }
+                        "done" => {
+                            done = true;
+                            *flow = ControlFlow::Exit;
+                        }
+                        "failed" | "cancelled" => *flow = ControlFlow::Exit,
+                        _ => (),
+                    }
+                }
+            }
+            _ => (),
+        }
+    });
+    assert!(entered, "missing page-enter event from the child webview");
+    assert!(started, "no media guard");
+    assert!(slept, "TrySuspend was not confirmed");
+    assert!(done && paused, "pause/resume failed");
+    assert_eq!(file.metadata()?.len(), 65536);
+    assert_eq!(downloads::Downloads::load(dir.path()).history().len(), 1);
+    Ok(())
+}

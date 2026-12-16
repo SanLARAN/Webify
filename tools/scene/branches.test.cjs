@@ -26,7 +26,7 @@ const assert = require('node:assert/strict');
         (session) =>
           receive({
             event: 'init',
-            prefs: { done: true, private: false, compact: false, wall: 7, motion: true, theme: 'dark' },
+            prefs: { done: true, autoSidebar: false, private: false, compact: false, wall: 7, motion: true, theme: 'dark' },
             session,
           }),
         session,

@@ -3,6 +3,9 @@ mod addons;
 mod bookmarks;
 mod browser;
 mod chrome;
+mod downloads;
+mod power;
+mod yste;
 mod extensions;
 mod justify;
 mod migration;
@@ -37,6 +40,7 @@ use wry::{NewWindowResponse, WebContext, WebView, WebViewBuilder, WebViewBuilder
 
 enum Msg {
     HideAddon(u64),
+    Transfer(String),
     Command(Value),
     Fullscreen(u64, bool),
     Upgrade(Vec<u8>),
@@ -79,6 +83,8 @@ fn asset(path: &str) -> (&'static str, &'static [u8]) {
         "/island.css" => ("text/css", include_bytes!("../ui/island.css")),
         "/ghost-mesh.css" => ("text/css", include_bytes!("../ui/ghost-mesh.css")),
         "/studio.css" => ("text/css", include_bytes!("../ui/studio.css")),
+        "/activity.js" => ("text/javascript", include_bytes!("../ui/activity.js")),
+        "/activity.css" => ("text/css", include_bytes!("../ui/activity.css")),
         "/app.js" => ("text/javascript", include_bytes!("../ui/app.js")),
         _ => ("text/plain", b""),
     }
@@ -91,6 +97,8 @@ struct App {
     temporary: Option<addons::Temporary>,
     shell: WebView,
     tools: studio::Tools,
+    downloads: downloads::Downloads,
+    chat: yste::Chat,
 
     fullscreen: Option<u64>,
     chrome: bool,
@@ -124,6 +132,8 @@ impl App {
             temporary: None,
             shell,
             tools: Default::default(),
+            downloads: downloads::Downloads::load(&root),
+            chat: Default::default(),
 
             fullscreen: None,
             chrome: false,
@@ -260,6 +270,7 @@ impl App {
         )?;
         if id != 0 && id != CHROME {
             studio::blocker(&page, self.tools.ads.clone())?;
+            self.downloads.attach(&page, id, private || temporary, self.proxy.clone())?;
         }
         if !private {
             self.normal_views.insert(id);
@@ -480,6 +491,21 @@ impl App {
             "login" if self.link.is_some() || self.remembered.is_some() => {
                 bail!("Сначала завершите вход через Justify")
             }
+            "tabPower" if id != 0 && id != CHROME => {
+                let token = v["token"].as_u64().unwrap_or_default();
+                if self.tab_power(id, v["sleep"] == true, token).is_err() {
+                    self.emit(json!({"event":"slept","id":id,"token":token,"sleeping":false}));
+                }
+            }
+            "downloadAction" => {
+                let (cmd,key) = (text(&v,"cmd"), text(&v,"key"));
+                self.downloads.command(&self.root, cmd, key)?;
+                if matches!(cmd, "clear" | "remove") {
+                    self.emit(json!({"event":"removedTransfer","key":key,"all":cmd=="clear"}));
+                }
+            }
+            "askYste" => self.chat.ask(&self.root, &self.proxy, &v),
+            "stopYste" => self.chat.stop(),
             "ready" => {
                 let prefs = fs::read(file)
                     .ok()
@@ -494,7 +520,7 @@ impl App {
                 let damaged = stored.is_err();
                 self.remembered = stored.unwrap_or_default();
                 let session = session::load(&self.root).unwrap_or_default();
-                self.emit(json!({"event":"init","session":session,"prefs":prefs,"justify":justify,"user":self.remembered,"damaged":damaged}));
+                self.emit(json!({"event":"init","localChat":yste::installed(&self.root,false),"flash":yste::installed(&self.root,true),"downloads":self.downloads.history(),"session":session,"prefs":prefs,"justify":justify,"user":self.remembered,"damaged":damaged}));
                 self.window.set_visible(true);
                 self.window.set_focus();
             }
@@ -553,7 +579,7 @@ impl App {
                 self.shell.focus()?;
             }
             "frame" => {
-                self.left = v["left"].as_u64().unwrap_or(272).clamp(0, 320) as u32;
+                self.left = v["left"].as_u64().unwrap_or(272).clamp(0, 500) as u32;
                 self.layout();
             }
             "panes" | "card" | "capture" | "media" | "route" | "favicon" => {
@@ -793,6 +819,11 @@ fn run() -> Result<()> {
  Ok(())=>app.emit(json!({"event":"updated"})), Err(e)=>app.emit(json!({"error":format!("Не удалось заменить файл. {e}")}))
  }
  },
+                Msg::Transfer(key) => match app.downloads.update(&key,&app.root) {
+                    Ok(Some(item)) => app.emit(json!({"event":"transfer","item":item})),
+                    Ok(None) => (),
+                    Err(e) => app.emit(json!({"error":e.to_string()})),
+                },
                 Msg::Command(v) => {
                     if let Err(e) = app.command(v, flow) {
                         app.emit(json!({"error":e.to_string()}))
@@ -850,6 +881,7 @@ fn run() -> Result<()> {
             _ => {}
         }
         if matches!(*flow, ControlFlow::Exit) {
+            app.chat.stop();
             app.end_temporary();app.tunnel.take();
         } else if !app.offline
             && let Some(t) = app.tunnel.as_mut()

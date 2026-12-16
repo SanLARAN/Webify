@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Group } from 'three';
+import { laptop } from './laptop.js';
+
+test('Yste alternates hands and settles after typing, even when motion is disabled', () => {
+  const hands = [new Group(), new Group()];
+  const rig = laptop(new Group(), hands);
+  const pose = (time, motion = true) => rig.pose(time, motion, 0, new Group());
+  pose(0, false);
+  const rest = hands.map((hand) => hand.position.clone());
+  rig.type(100);
+  pose(160);
+  assert.ok(hands[0].position.y > hands[1].position.y);
+  pose(244);
+  assert.ok(hands[0].position.y < hands[1].position.y);
+  rig.type(275);
+  pose(420);
+  assert.ok(hands[1].position.y < hands[0].position.y);
+  assert.ok(hands[1].position.x < rest[1].x);
+  for (let t = 500; t <= 1500; t += 33) pose(t);
+  const checkRest = () => hands.forEach((hand, i) => assert.ok(hand.position.distanceTo(rest[i]) < 0.001));
+  checkRest();
+  rig.type(1600);
+  pose(1740, false);
+  checkRest();
+  rig.hide();
+  assert.ok(!rig.desk.visible);
+  assert.equal(hands[0].position.x, -0.49);
+  assert.equal(hands[1].position.z, 0.5);
+});

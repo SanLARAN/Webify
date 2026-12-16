@@ -1,0 +1,800 @@
+.sleepMark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--muted);
+}
+.tab:has(.sleepMark) .siteMark {
+  filter: grayscale(0.7);
+  opacity: 0.62;
+}
+.railTab .sleepMark {
+  position: absolute;
+  top: -2px;
+  left: -4px;
+  background: #1a1b22;
+  color: #e3defb;
+  width: 17px;
+  height: 17px;
+  border-radius: 8px;
+}
+#sleepDelay {
+  width: 114px;
+  margin-left: auto;
+}
+#dock [data-act='downloads'] {
+  position: relative;
+}
+#dock .receiving:after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #66e8b3;
+  box-shadow: 0 0 9px #66e8b3;
+  animation: pulseDl 1.4s ease-in-out infinite alternate;
+}
+@keyframes pulseDl {
+  to {
+    opacity: 0.55;
+    transform: scale(0.8);
+  }
+}
+#ysteBubble {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 98%;
+  background: #f8f8fa;
+  color: #19191d;
+  box-shadow: 0 7px 25px #0002;
+  border-radius: 18px 18px 18px 5px;
+  padding: 9px 16px;
+  z-index: 5;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 550;
+  animation: sayHello 0.36s var(--ease);
+}
+@keyframes sayHello {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 9px) scale(0.93);
+  }
+}
+body.noMascot .lifeStage {
+  display: none;
+}
+.lifeHero {
+  border-radius: 24px;
+  padding: 27px 32px;
+  background:
+    radial-gradient(ellipse at 86% 100%, #39343f, transparent 58%), linear-gradient(110deg, #161618, #252529);
+  position: relative;
+  overflow: hidden;
+  color: #f8f8fa;
+  isolation: isolate;
+  margin: 22px 0;
+  min-height: 178px;
+  display: flex;
+  align-items: center;
+}
+.lifeHero:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(1px 1px at center, #ffffffe0, transparent) 0 0 / 12px 12px;
+  mask-image: linear-gradient(90deg, transparent 21%, #0007 90%);
+}
+.lifeHero small {
+  font:
+    11px Consolas,
+    monospace;
+  letter-spacing: 1.55px;
+  color: #b1b1bd;
+}
+.sheet .lifeHero h3 {
+  margin: 8px 0 2px;
+  font-size: clamp(21px, 2.4vw, 31px);
+  letter-spacing: -0.85px;
+  line-height: 1.3;
+}
+.lifeHero > div:first-child {
+  z-index: 1;
+  max-width: 67%;
+  font-size: 13px;
+  color: #c4c4cc;
+}
+.lifeHero h3 {
+  color: white;
+}
+.lifeStage {
+  position: absolute;
+  bottom: 0;
+  right: 4%;
+  height: 100%;
+  width: min(32%, 178px);
+  display: flex;
+  align-items: end;
+  justify-content: center;
+}
+.lifeStage:before {
+  content: '';
+  position: absolute;
+  bottom: -24px;
+  width: 160%;
+  height: 42px;
+  border-radius: 23px;
+  background: #f8f8f9;
+  box-shadow: 0 0 45px #cfcafe1f;
+}
+.lifeStage #companion {
+  position: relative;
+  inset: auto;
+  width: auto;
+  height: 97%;
+  max-width: 100%;
+  object-fit: contain;
+  object-position: bottom;
+  transform: translateY(4%);
+}
+.openFolder {
+  background: #fff;
+  color: #16161a;
+  padding: 9px 15px;
+  border-radius: 12px;
+  margin-top: 18px;
+  font-size: 13px;
+  font-weight: 550;
+}
+.openFolder:hover {
+  background: #e8e8ec;
+  color: #000;
+  transform: translateY(-2px);
+}
+.dlTools,
+.dlFoot,
+.dlFilters,
+.fileFind,
+.downloadRow,
+.fileTitle,
+.fileActions,
+#askYste {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dlTools,
+.dlFoot {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.dlTools {
+  margin-bottom: 20px;
+}
+.dlFilters,
+.fileFind,
+#askYste,
+#starters button,
+.say.assistant {
+  background: var(--over);
+  border: 1px solid var(--line);
+  border-radius: 15px;
+}
+.dlFilters {
+  gap: 1px;
+  padding: 4px;
+}
+.dlFilters button {
+  font-size: 13px;
+  padding: 7px 14px;
+  border-radius: 11px;
+  color: var(--muted);
+}
+.dlFilters [aria-pressed='true'] {
+  background: var(--fg);
+  color: var(--face);
+  box-shadow: 0 2px 6px #0001;
+}
+.fileFind {
+  width: min(235px, 39%);
+  padding: 10px 12px;
+  color: var(--muted);
+}
+.fileFind input {
+  width: 0;
+  color: var(--fg);
+  font-size: 13px;
+  padding: 0;
+}
+.fileFind:focus-within,
+#askYste:focus-within {
+  border-color: var(--muted);
+}
+.downloadRow {
+  gap: 15px;
+  padding: 18px 4px;
+  border-bottom: 1px solid var(--line);
+  animation: fileIn 0.34s var(--ease);
+  transition: background 0.22s;
+}
+@keyframes fileIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.fileTile {
+  background: var(--over);
+  border: 1px solid var(--line);
+  width: 46px;
+  height: 49px;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  flex: none;
+  font:
+    600 11px Consolas,
+    monospace;
+}
+.fileInfo {
+  flex: 1;
+  min-width: 0;
+}
+.fileTitle {
+  font-weight: 550;
+}
+.fileInfo small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+  margin-top: 3px;
+  overflow-wrap: anywhere;
+}
+.fileTrack {
+  margin-top: 8px;
+  border-radius: 8px;
+  background: var(--line);
+  height: 4px;
+  overflow: hidden;
+}
+.fileTrack > div {
+  background: var(--fg);
+  height: 100%;
+  border-radius: 8px;
+  transition: width 0.34s var(--ease);
+}
+.fileTrack .unknown {
+  animation: driftBar 1.5s ease-in-out infinite alternate;
+}
+.paused .fileTrack > div {
+  background: var(--muted);
+  animation-play-state: paused;
+}
+@keyframes driftBar {
+  to {
+    transform: translateX(195%);
+  }
+}
+.fileActions {
+  gap: 4px;
+}
+.fileActions button {
+  background: var(--over);
+  border-radius: 12px;
+}
+.fileActions button:hover,
+.dlFoot button:hover,
+#starters button:hover {
+  background: var(--active);
+  color: var(--fg);
+}
+.fileActions button:hover {
+  transform: translateY(-2px);
+}
+#downloadEmpty {
+  text-align: center;
+  color: var(--muted);
+  padding: 36px 0;
+}
+.dlFoot {
+  margin-top: 20px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.dlFoot small {
+  font-size: 12px;
+  line-height: 1.5;
+  max-width: 75%;
+}
+.dlFoot button {
+  padding: 9px 12px;
+  font-size: 12px;
+  color: var(--fg);
+}
+#chatLog {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  max-height: clamp(140px, 40vh, 460px);
+  scrollbar-width: thin;
+  padding-right: 6px;
+  user-select: text;
+}
+#chatLog:not(:empty) {
+  margin: 0 0 20px;
+}
+.say {
+  max-width: 87%;
+  padding: 13px 18px;
+  border-radius: 20px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  line-height: 1.5;
+  animation: fileIn 0.25s var(--ease);
+}
+.say.assistant {
+  align-self: flex-start;
+  border-radius: 20px 20px 20px 6px;
+}
+.say.user {
+  background: var(--fg);
+  color: var(--face);
+  align-self: flex-end;
+  border-bottom-right-radius: 6px;
+}
+#starters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+#starters button {
+  font-size: 13px;
+  padding: 9px 13px;
+}
+#askYste {
+  padding: 14px 14px 14px 18px;
+  gap: 16px;
+  border-radius: 20px;
+  align-items: flex-end;
+  transition: border-color 0.2s;
+}
+#askYste textarea {
+  flex: 1;
+  resize: none;
+  padding: 0;
+  outline: none;
+  color: var(--fg);
+  font-size: 15px;
+}
+#askYste :is(.sendChat, .stopChat) {
+  background: var(--fg);
+  color: var(--face);
+  width: 37px;
+  height: 37px;
+  border-radius: 13px;
+}
+#askYste .stopChat svg {
+  fill: currentColor;
+}
+@media (max-height: 690px) {
+  .lifeHero {
+    min-height: 130px;
+    padding: 15px 23px;
+    margin: 12px 0;
+  }
+  .lifeHero .openFolder {
+    margin-top: 8px;
+  }
+  .screen.yste .scroll,
+  .screen.downloads .scroll {
+    padding-block: 45px 20px;
+  }
+  .screenNav {
+    gap: 3px;
+  }
+  .screenBrand {
+    margin-bottom: 12px;
+  }
+}
+@media (max-width: 900px) {
+  .dlFilters button {
+    padding-inline: 10px;
+  }
+  .lifeHero {
+    padding-inline: 20px;
+  }
+}
+
+/* Edge-triggered navigation and the local chat share the native page gutter. */
+#edgeTrigger {
+  display: none;
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: 10px;
+  border-radius: 0;
+  z-index: 5;
+  cursor: default;
+}
+#edgeTrigger:before {
+  content: '';
+  width: 3px;
+  height: 40px;
+  border-radius: 5px;
+  background: var(--line);
+  transition: background 0.18s;
+}
+#edgeTrigger:hover:before {
+  background: var(--muted);
+}
+.autoSidebar:not(.chatOpen):not(.revealSide) #edgeTrigger {
+  display: flex;
+}
+body.autoSidebar {
+  --left: 10px;
+}
+body.autoSidebar.revealSide {
+  --left: 280px;
+}
+.autoSidebar #rail,
+.autoSidebar #side {
+  transition:
+    opacity 0.22s,
+    transform 0.3s var(--ease),
+    visibility 0.3s;
+}
+.autoSidebar #side {
+  width: 193px;
+  left: 73px;
+}
+.autoSidebar:not(.revealSide) #side,
+.autoSidebar:not(.revealSide):not(.chatOpen) #rail {
+  visibility: hidden;
+  opacity: 0;
+  transform: translateX(-36px);
+  pointer-events: none;
+}
+.autoSidebar:not(.revealSide) #nav :is([data-act='collapse'], [data-act='new']) {
+  display: flex;
+}
+.autoSidebar.revealSide #nav :is([data-act='collapse'], [data-act='new']) {
+  display: none;
+}
+.autoSidebar.revealSide #collapse {
+  display: flex;
+}
+.autoSidebar.revealSide #railTabs {
+  display: none;
+}
+.autoSidebar header {
+  transition: margin-left 0.295s var(--ease);
+}
+body.chatOpen #railTabs {
+  display: flex;
+}
+body.chatOpen #side {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+body.chatOpen {
+  --left: 70px;
+}
+body.chatOpen main {
+  left: calc(84px + var(--chatWidth));
+}
+body.chatOpen #nav :is([data-act='collapse'], [data-act='new']) {
+  display: flex;
+}
+body.chatOpen:not([data-wall='7']) #orbit {
+  display: none;
+}
+body.chatOpen:not([data-wall='7']) #hero {
+  grid-column: span 2;
+}
+body.chatOpen #railSettings [data-act='yste'] {
+  background: #ffffff24;
+}
+body {
+  --chatWidth: clamp(298px, 29vw, 372px);
+}
+#ysteChat {
+  position: fixed;
+  left: 72px;
+  bottom: 10px;
+  top: 62px;
+  width: var(--chatWidth);
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  background: var(--face);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  box-shadow:
+    inset 0 1px 1px #ffffff12,
+    0 6px 24px #0001;
+  transform-origin: left bottom;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(14px) scale(0.93);
+  clip-path: inset(84% 65% 0 0 round 24px);
+  transition:
+    clip-path 0.3s var(--ease),
+    transform 0.3s var(--ease),
+    opacity 0.19s,
+    visibility 0s linear 0.3s;
+}
+.chatOpen #ysteChat {
+  transition-delay: 0s;
+  transform: none;
+  clip-path: inset(0 round 24px);
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+.chatTop,
+.chatCompose,
+#chatModes,
+.chatTop small {
+  display: flex;
+  align-items: center;
+}
+.chatTop {
+  padding-left: 6px;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.chatTop strong {
+  font-size: 20px;
+  letter-spacing: -0.8px;
+  font-weight: 600;
+}
+.chatTop small {
+  font-size: 11px;
+  color: var(--muted);
+  gap: 4px;
+  padding-left: 4px;
+  margin-right: auto;
+}
+.chatTop .icon {
+  width: 30px;
+  height: 30px;
+  color: var(--muted);
+}
+.chatTop .icon:hover {
+  color: var(--fg);
+}
+.chatWelcome {
+  min-height: 0;
+  display: grid;
+  justify-items: center;
+  gap: 13px;
+  margin-top: auto;
+  transition: opacity 0.3s;
+  flex: 0 1 auto;
+}
+.chatWelcome .lifeStage {
+  width: 278px;
+  max-width: 100%;
+  height: clamp(100px, 20vh, 164px);
+  min-height: 0;
+  position: relative;
+  right: auto;
+  overflow: hidden;
+}
+.chatWelcome .lifeStage:before {
+  display: none;
+}
+.chatWelcome .lifeStage #companion {
+  clip-path: none;
+  transform: none;
+  height: 100%;
+  width: 100%;
+  object-position: center bottom;
+}
+.chatWelcome h3 {
+  margin: 0 0 7px;
+  font-size: 23px;
+  font-weight: 550;
+  letter-spacing: -0.9px;
+  white-space: nowrap;
+}
+#ysteChat.hasReplies .chatWelcome {
+  margin: 0;
+  position: relative;
+  flex: none;
+}
+#ysteChat.hasReplies .chatWelcome h3 {
+  display: none;
+}
+#ysteChat.hasReplies .lifeStage {
+  width: 220px;
+  height: clamp(96px, 16vh, 128px);
+}
+#ysteChat #chatLog {
+  max-height: none;
+  min-height: 0;
+  flex: 1;
+  gap: 8px;
+  scrollbar-width: none;
+  padding: 0 1px;
+  overscroll-behavior: contain;
+}
+#ysteChat #chatLog:empty {
+  display: none;
+}
+#ysteChat .say {
+  font-size: 14px;
+  padding: 10px 13px;
+  border-radius: 16px 16px 16px 4px;
+  max-width: 95%;
+}
+#ysteChat .say.user {
+  border-radius: 16px 16px 4px 16px;
+}
+#ysteChat #starters {
+  margin: 0 0 auto;
+  flex-direction: column;
+  gap: 6px;
+}
+#ysteChat #starters button {
+  justify-content: space-between;
+  font-size: 12px;
+  border-radius: 12px;
+  text-align: left;
+  padding: 10px 12px;
+}
+#starters svg {
+  transform: rotate(45deg);
+  color: var(--muted);
+}
+#ysteChat #askYste {
+  flex: none;
+  padding: 12px;
+  display: grid;
+  gap: 8px;
+  border-radius: 18px;
+  background: var(--bg);
+}
+#askYste textarea {
+  width: 100%;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.chatCompose {
+  justify-content: space-between;
+}
+#chatModes {
+  position: relative;
+  isolation: isolate;
+  padding: 3px;
+  background: var(--over);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+#chatModes:before {
+  content: '';
+  width: 72px;
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  bottom: 3px;
+  z-index: -1;
+  background: var(--face);
+  box-shadow:
+    0 2px 6px #0002,
+    inset 0 1px 0 #fff1;
+  border-radius: 9px;
+  transition: transform 0.3s var(--ease);
+}
+#chatModes[data-mode='flash']:before {
+  transform: translateX(100%);
+}
+#chatModes button {
+  width: 72px;
+  height: 27px;
+  font-size: 12px;
+  color: var(--muted);
+  gap: 4px;
+  background: none;
+}
+#chatModes button[aria-pressed='true'] {
+  color: var(--fg);
+  font-weight: 600;
+}
+#chatModes button[aria-pressed='true'] svg {
+  color: #eaa52e;
+  fill: currentColor;
+}
+.chatPrivacy {
+  text-align: center;
+  color: var(--muted);
+  font-size: 10.7px;
+  line-height: 1.45;
+}
+@media (max-height: 700px) {
+  #ysteChat {
+    padding: 10px;
+    gap: 8px;
+  }
+  .chatPrivacy {
+    font-size: 10px;
+  }
+  #ysteChat #starters button {
+    padding-block: 7px;
+  }
+  .chatWelcome {
+    gap: 4px;
+  }
+  .chatWelcome .lifeStage {
+    height: clamp(95px, 21vh, 148px);
+  }
+  #ysteChat.hasReplies .lifeStage {
+    width: 170px;
+    height: clamp(68px, 15vh, 96px);
+  }
+  #ysteChat #chatLog:not(:empty) {
+    margin-bottom: 2px;
+  }
+  #ysteChat #askYste {
+    padding: 9px;
+  }
+}
+@media (max-height: 610px) {
+  #ysteChat #starters button:last-child {
+    display: none;
+  }
+  .chatWelcome h3 {
+    font-size: 18px;
+  }
+  #ysteChat #askYste textarea {
+    height: 27px;
+  }
+}
+@media (max-width: 1020px) {
+  .autoSidebar.revealSide header {
+    margin-left: 70px;
+  }
+  .autoSidebar #side {
+    top: 62px;
+  }
+  .autoSidebar #strip {
+    display: none;
+  }
+  .autoSidebar.revealSide #nav [data-act='collapse'] {
+    display: flex;
+  }
+  .chatOpen #mast {
+    left: 12px;
+    right: 12px;
+  }
+  .chatOpen #mast .brand {
+    font-size: 15px;
+  }
+  .chatOpen #mode {
+    font-size: 10px;
+    padding: 6px;
+  }
+  .chatOpen #favorites {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .chatOpen:not([data-wall='7']) #composition {
+    grid-template-columns: 1fr 0;
+  }
+  .chatOpen #search {
+    min-width: 0;
+  }
+}

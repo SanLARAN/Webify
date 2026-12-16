@@ -15,14 +15,17 @@
     <link rel="stylesheet" href="studio.css" />
     <link rel="stylesheet" href="island.css" />
     <link rel="stylesheet" href="home.css" />
+    <link rel="stylesheet" href="activity.css" />
   </head>
   <body>
+    <button id="edgeTrigger" aria-label="Показать боковую панель"></button>
     <aside id="rail">
       <nav id="dock"></nav>
       <nav id="railTabs" aria-label="Вкладки"></nav>
       <button id="releaseStar" data-act="release" hidden aria-label="Доступно обновление"></button>
       <div id="railSettings"></div>
     </aside>
+    <aside id="ysteChat" aria-label="Чат с Yste" inert></aside>
     <aside id="side">
       <div id="strip">
         <b class="stripName">Webify</b>
@@ -78,7 +81,7 @@
               <div id="hello">Новая вкладка</div>
             </div>
             <button type="button" id="petIsland" aria-label="Помахать Yste" title="Помахать Yste"></button>
-            <div id="orbit"><canvas id="companion" aria-label="Маскот Webify"></canvas></div>
+            <div id="orbit"><button id="ysteBubble" data-act="yste" title="Открыть чат с Yste" hidden></button><canvas id="companion" aria-label="Маскот Webify"></canvas></div>
             <form id="search">
               <button type="button" data-act="engines" id="engine" title="Поисковая система"></button>
               <input
@@ -125,6 +128,7 @@
     <script src="captions.js"></script>
     <script src="home.js"></script>
     <script src="studio.js"></script>
+    <script src="activity.js"></script>
     <script src="app.js"></script>
     <script defer src="mascot.js"></script>
   </body>

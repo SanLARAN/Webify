@@ -23,7 +23,7 @@ const { pathToFileURL } = require('node:url');
         ({ list, pinned }) => {
           receive({
             event: 'init',
-            prefs: { done: true, private: false, compact: false, motion: false, pinned },
+            prefs: { done: true, autoSidebar: false, private: false, compact: false, motion: false, pinned },
           });
           receive({ event: 'installed', list });
         },

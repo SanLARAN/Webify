@@ -22,6 +22,8 @@
     },
     true,
   );
+  // Native child pages have their own pointer boundary, separate from the shell.
+  document.addEventListener('pointerenter', () => notify('page-enter'));
   let inside = false;
   window.addEventListener('webify-split-reset', () => {
     inside = false;

@@ -8,6 +8,17 @@ const esc = (s) =>
     (c) => ({ '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '&': '&amp;' })[c],
   );
 const paths = {
+  moon:'M20 14A9 9 0 0 1 10 4a9 9 0 1 0 10 10Z',
+  downloads:'M12 3v12m-5-5 5 5 5-5M4 16v2q0 3 3 3h10q3 0 3-3v-2',
+  bolt:'M13.5 2 4 14h7l-1 8 10-13h-7z',
+  trash:'M3 6h18M10 3h4M6 6l1 14h10l1-14M10 10v6m4-6v6',
+  yste:'M3 11Q3 3 12 3T21 11Q21 19 12 19H9L4 22l1-6Q3 14 3 11ZM9 10v2m6-2v2',
+  pause:'M8 5v14m8-14v14',
+  play:'M7 4v16l13-8Z',
+  stop:'M6 6h12v12H6z',
+  send:'M12 20V4m-7 7 7-7 7 7',
+  file:'M5 3h9l5 5v13H5ZM14 3v6h5',
+
   pin: 'M14 2l8 8-3 1-4 4-1 5-10-10 5-1 4-4zM9 15l-7 7',
   book: 'M12 6Q8 3 2 4v15q6-1 10 2 4-3 10-2V4q-6-1-10 2v15',
   bag: 'M4 8h16l1 13H3L4 8Zm4 0a4 4 0 0 1 8 0M8 11v1m8-1v1',
@@ -93,6 +104,9 @@ const defaults = {
   exceptions: [{ host: 'max.ru', on: false }],
   wall: 4,
   adblock: true,
+  sleepTabs: true,
+  sleepMinutes: 15,
+  ysteMode: 'normal',
   split: true,
   previews: true,
   dwell: 1600,
@@ -101,6 +115,7 @@ const defaults = {
   passwords: false,
   theme: 'light',
   compact: false,
+  autoSidebar: true,
   accent: 0,
   engine: 'Google',
   mascot: true,
@@ -163,6 +178,7 @@ const action = (a, t, c = '') => `<button type="button" class="btn ${c}" data-ac
 const line = (a, t, k = a, extra = '') =>
   `<button class="line" data-act="${a}">${icon(k)}<span class="flex">${t}</span><kbd>${extra}</kbd></button>`;
 function clock() {
+  syncYste();
   let d = new Date();
   let date = d.toLocaleDateString('ru', { weekday: 'long', day: 'numeric', month: 'long' });
   $('#date').textContent = date[0].toUpperCase() + date.slice(1);
@@ -178,7 +194,7 @@ function style() {
   document.body.classList.toggle('noMascot', !prefs.mascot);
   document.body.classList.add('mono');
   landscape(prefs.wall);
-  document.body.classList.toggle('compact', prefs.compact);
+  sideState();
   $('#hello').hidden = prefs.clock;
   frame();
   const root = document.documentElement;
@@ -208,6 +224,8 @@ function colors() {
     : ['#8dbbff', '#c6a6ff', '#79e5bf', '#ff9eac'];
 }
 function toolbar() {
+  wakeTab(active);
+  syncYste();
   saveTabs();
   refreshTabList();
   $('#count').textContent = tabs.length;
@@ -227,9 +245,11 @@ function toolbar() {
     '<div class="label">Библиотека</div>' +
     line('bookmarks', 'Закладки', 'star', prefs.bookmarks.length || '') +
     line('history', 'История') +
+    line('downloads', 'Загрузки') +
     line('store', 'Webify Store');
+  transferBadge();
   $('#dock [data-act=home]').classList.toggle('current', !active.url);
-  $('#bottom').innerHTML = line('import', 'Перенос данных') + line('settings', 'Настройки');
+  $('#bottom').innerHTML = line('import', 'Перенос данных') + line('yste', 'Чат с Yste') + line('settings', 'Настройки');
   $('#nav').innerHTML =
     btn('collapse', 'Панель вкладок') +
     btn('new', 'Новая вкладка', 'plus') +
@@ -293,11 +313,13 @@ function show() {
   post('show', { id: active.url ? active.id : 0, cover: panel.open || missing });
 }
 function select(t, keepFolds = false) {
+  if (active && t !== active) active.idleSince = Date.now();
   closeMixer();
   if (!t) return;
   if (active !== t) photograph(active);
   clearPreview();
   cancelDuo();
+  if (chatOpen && privateChat !== !!t.private) closeChat();
   active = t;
   if (t.pending) {
     t.pending = false;
@@ -368,6 +390,7 @@ function go(s) {
   post('open', { id: active.id, url, private: active.private, temporary: active.temporary, otp: prefs.otp });
 }
 function hide() {
+  restoreYste();
   returningToSetup = false;
   pinBatch = [];
   if (which === 'store') chromePending = null;
@@ -378,10 +401,14 @@ function hide() {
     panel.close();
     panel.innerHTML = '';
     which = '';
+    mountYste();
     show();
   }
 }
 function dialog(name, title, content, cls = '') {
+  closeChat();
+  if (prefs.autoSidebar && sideOpen) revealSidebar(false);
+  restoreYste();
   closeMixer();
   clearPreview();
   if (duo) {
@@ -400,7 +427,7 @@ function dialog(name, title, content, cls = '') {
     (title ? `<div class="row"><h2 id="heading">${title}</h2>${btn('hide', 'Закрыть', 'close')}</div>` : '') +
     content +
     '<div role="status" class="notice"></div>';
-  if (['settings', 'vpn', 'account', 'store'].includes(name) && cls !== 'market') {
+  if (['settings', 'vpn', 'account', 'store', 'downloads'].includes(name) && cls !== 'market') {
     panel.className = 'screen ' + name;
     panel.innerHTML = renderScreen(name, title, content);
     panel.querySelector('.scroll').scrollTop = old || 0;
@@ -410,6 +437,7 @@ function dialog(name, title, content, cls = '') {
     panel.showModal();
     show();
   }
+  mountYste();
   revealPanel(name === 'store' ? 'store-' + marketTab : name, switching, wasScreen);
   panel.scrollTop = 0;
   panel.querySelector('[autofocus]')?.focus();
@@ -462,7 +490,7 @@ function settings() {
       )
       .join(
         '',
-      )}</div><div class="box">${toggle('clock', 'Часы и дата')}${toggle('tiles', 'Быстрые ссылки')}${toggle('mascot', 'Маскот', 'На новой вкладке')}${toggle('pinterest', 'Pinterest', 'Чёрный интерфейс и выбор пинов по Alt + ЛКМ. Изменения действуют в новых вкладках.')}${toggle('motion', 'Плавные переходы')}${toggle('dense', 'Компактные вкладки')}${toggle('colorful', 'Цветные значки сайтов')}</div><h3>Вкладки и защита</h3><div class="box">${toggle('split', 'Две вкладки по щелчку колёсиком', 'Наведите мышь на одну из сторон, чтобы развернуть её.')}<label class="line">Задержка<select class="field" id="dwell">${[900, 1600, 3000, 5000].map((n) => '<option value="' + n + '" ' + (n === prefs.dwell ? 'selected' : '') + '>' + n / 1000 + ' с</option>').join('')}</select></label>${toggle('previews', 'Предпросмотр при наведении')}${toggle('adblock', 'Блокировать рекламу', 'Блокирует запросы к известным рекламным доменам. Обновите открытую страницу после изменения.')}</div><h3>Обновления</h3><div class="box">${toggle('updates', 'Проверять GitHub при запуске', 'Проверка через прямое подключение. Установка после подтверждения.')}${line('checkVersion', 'Проверить обновления', 'reload', 'v0.9.8')}</div><h3>Профиль и приватность</h3><div class="box">${line('import', 'Перенос данных', 'import')}${line('vault', 'Импортированные пароли', 'private')}${toggle('private', 'Приватные вкладки по умолчанию', 'После перезапуска можно восстановить только обычные вкладки.')}${toggle('passwords', 'Предлагать сохранять логины и пароли', 'Встроенный менеджер WebView2 в обычных вкладках. Отключение не удалит сохранённые данные.')}${toggle('otp', 'Коды из писем', 'Подстановка по нажатию в новых вкладках HTTPS.')}</div><h3>Поисковая система</h3>${searchChoices()}<div></div><small>Нажмите правой кнопкой на быструю ссылку, чтобы изменить или удалить её.</small>`,
+      )}</div><div class="box">${toggle('clock', 'Часы и дата')}${toggle('tiles', 'Быстрые ссылки')}${toggle('mascot', 'Живой маскот', 'Yste реагирует на музыку, время суток и загрузки.')}${toggle('pinterest', 'Pinterest', 'Чёрный интерфейс и выбор пинов по Alt + ЛКМ. Изменения действуют в новых вкладках.')}${toggle('motion', 'Плавные переходы')}${toggle('autoSidebar', 'Скрывать боковую панель', 'Подведите указатель к левому краю, чтобы показать панель. Отключите для ручного управления.')}${toggle('dense', 'Компактные вкладки')}${toggle('colorful', 'Цветные значки сайтов')}</div><h3>Вкладки и защита</h3><div class="box">${sleepSettings()}${toggle('split', 'Две вкладки по щелчку колёсиком', 'Наведите мышь на одну из сторон, чтобы развернуть её.')}<label class="line">Задержка<select class="field" id="dwell">${[900, 1600, 3000, 5000].map((n) => '<option value="' + n + '" ' + (n === prefs.dwell ? 'selected' : '') + '>' + n / 1000 + ' с</option>').join('')}</select></label>${toggle('previews', 'Предпросмотр при наведении')}${toggle('adblock', 'Блокировать рекламу', 'Блокирует запросы к известным рекламным доменам. Обновите открытую страницу после изменения.')}</div><h3>Обновления</h3><div class="box">${toggle('updates', 'Проверять GitHub при запуске', 'Проверка через прямое подключение. Установка после подтверждения.')}${line('checkVersion', 'Проверить обновления', 'reload', 'v0.9.9')}</div><h3>Профиль и приватность</h3><div class="box">${line('import', 'Перенос данных', 'import')}${line('vault', 'Импортированные пароли', 'private')}${toggle('private', 'Приватные вкладки по умолчанию', 'После перезапуска можно восстановить только обычные вкладки.')}${toggle('passwords', 'Предлагать сохранять логины и пароли', 'Встроенный менеджер WebView2 в обычных вкладках. Отключение не удалит сохранённые данные.')}${toggle('otp', 'Коды из писем', 'Подстановка по нажатию в новых вкладках HTTPS.')}</div><h3>Поисковая система</h3>${searchChoices()}<div></div><small>Нажмите правой кнопкой на быструю ссылку, чтобы изменить или удалить её.</small>`,
     'wide',
   );
 }
@@ -558,6 +586,28 @@ function act(raw) {
     i = Number(arg),
     t = tabs.find((x) => x.id === i);
   switch (a) {
+    case 'downloads':
+      return downloadsPanel();
+    case 'yste':
+      return chatPanel();
+    case 'chooseMode':
+      return chooseChatMode(arg);
+    case 'starter':
+      return askYste($('#starters').children[i].textContent);
+    case 'clearChat':
+      return clearChat();
+    case 'stopChat':
+      post('stopYste');
+      return ysteReply({task:chatTask,done:true,stopped:true});
+    case 'filterFiles':
+      downloadFilter=arg;
+      for(const b of panel.querySelectorAll('.dlFilters button'))
+        b.setAttribute('aria-pressed',String(b.dataset.act===raw));
+      return refreshDownloads();
+    case 'downloadAction': {
+      const [cmd,key]=arg.split('/');
+      return post('downloadAction',{cmd,key});
+    }
     case 'weather':
       return weatherPanel();
     case 'locate':
@@ -696,6 +746,8 @@ function act(raw) {
       note('Проверяем подпись и готовим обновление…');
       break;
     case 'collapse':
+      if(chatOpen) return closeChat();
+      if(prefs.autoSidebar) return revealSidebar(!sideOpen);
       if (innerWidth <= 1020) {
         dialog(
           'tabs',
@@ -933,6 +985,7 @@ function act(raw) {
       if (arg === 'previews') snapshots.clear();
       if (a === 'toggle') prefs[arg] = !prefs[arg];
       else prefs[a] = a === 'accent' ? i : arg;
+      if (arg === 'sleepTabs') checkSleep();
       if (arg === 'motion')
         for (const t of tabs) if (t.url) post('media', { id: t.id, cmd: 'motion', value: prefs.motion });
       save();
@@ -1121,6 +1174,8 @@ $('#drag').onmousedown = (e) => {
 $('#url').onfocus = (e) => e.target.select();
 $('#url').onblur = (e) => (e.target.value = active.url);
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && chatOpen) return closeChat();
+  if (e.key === 'Escape' && sideOpen) return revealSidebar(false);
   if (e.key === 'Escape' && !panel.open) {
     $('#url').blur();
     show();
@@ -1131,6 +1186,8 @@ document.addEventListener('submit', (e) => {
   const f = e.target,
     d = Object.fromEntries(new FormData(f));
   switch (f.id) {
+    case 'askYste':
+      return askYste(d.prompt);
     case 'personal':
       customize({ alias: d.alias.trim() });
       account();
@@ -1254,6 +1311,24 @@ window.receive = (m) => {
   }
   let t = tabs.find((t) => t.id === m.id);
   switch (m.event) {
+    case 'reply':
+      return ysteReply(m);
+    case 'transfer':
+      return receiveTransfer(m.item);
+    case 'removedTransfer':
+      for(const [key,d] of transfers)
+        if(!ongoing(d) && (m.all || key===m.key))transfers.delete(key);
+      return refreshDownloads();
+    case 'hasMedia':
+    case 'noMedia':
+      if(t?.url){
+        t.hasMedia=m.event==='hasMedia';
+        wakeTab(t);
+        refreshTabList();
+      }
+      break;
+    case 'slept':
+      return sleepResult(t,m);
     case 'fullscreen':
       videoFullscreen = m.on;
       if (m.on) {
@@ -1271,8 +1346,12 @@ window.receive = (m) => {
     case 'middle':
       openPair(t, m.url);
       break;
+    case 'page-enter':
+      if (t && (t === active || t === duo?.left || t === duo?.right)) leaveSidebar();
+      break;
     case 'pane-enter':
     case 'pane-leave':
+      if (m.event === 'pane-enter') leaveSidebar();
       paneHover(t, m.event === 'pane-enter');
       break;
     case 'thumbnail':
@@ -1281,6 +1360,8 @@ window.receive = (m) => {
     case 'audio':
       if (t?.url) {
         t.playing = !!m.playing;
+        wakeTab(t);
+        syncYste();
         refreshTabList();
       }
       break;
@@ -1385,6 +1466,12 @@ window.receive = (m) => {
       user = m.user || null;
       if (m.damaged) note('Не удалось открыть сохранённый профиль. Войдите заново.');
       prefs = { ...defaults, ...m.prefs };
+      if (![5,15,30,60].includes(prefs.sleepMinutes)) prefs.sleepMinutes=15;
+      normalReady=!!m.localChat;
+      flashReady=!!m.flash;
+      if(!normalReady) prefs.ysteMode="flash";
+      if(!flashReady || prefs.ysteMode!=="flash") prefs.ysteMode="normal";
+      for(const d of m.downloads||[]) transfers.set(d.key,d);
       if (!Object.hasOwn(engines, prefs.engine)) prefs.engine = 'Google';
       style();
       clock();
@@ -1465,7 +1552,9 @@ window.receive = (m) => {
       }
       if (m.event === 'load') {
         t.busy = m.busy;
+        wakeTab(t);
         if (t.busy) {
+          t.hasMedia = undefined;
           t.favicon = '';
           forgetSnapshot(t);
         } else {
@@ -1590,10 +1679,11 @@ $('#dock').innerHTML =
   btn('home', 'На главную') +
   btn('bookmarks', 'Закладки', 'star') +
   btn('history', 'История') +
+  btn('downloads', 'Загрузки · Ctrl+J') +
   btn('store', 'Webify Store') +
   btn('vpn', 'VPN') +
   btn('account', 'Logify', 'user');
-$('#railSettings').innerHTML = btn('settings', 'Настройки');
+$('#railSettings').innerHTML = btn('yste', 'Чат с Yste') + btn('settings', 'Настройки');
 $('#collapse').innerHTML = btn('collapse', 'Свернуть панель');
 $('#addTab').innerHTML = line('new', 'Новая вкладка', 'plus', 'Ctrl T');
 $('#win').innerHTML =
@@ -1601,6 +1691,8 @@ $('#win').innerHTML =
 $('#submit').innerHTML = icon('forward', 22);
 bindStudio();
 bindDrag();
+bindSidebar();
+$('#companion').addEventListener('click', greetYste);
 $('#photo').onchange = (e) => {
   loadPhoto(e.target.files[0]);
   e.target.value = '';
@@ -1612,6 +1704,11 @@ panel.addEventListener('input', (e) => {
   }
 });
 panel.addEventListener('change', (e) => {
+  if (e.target.id === 'sleepDelay') {
+    prefs.sleepMinutes=Number(e.target.value);
+    save();
+    checkSleep();
+  }
   if (e.target.id === 'dwell') {
     prefs.dwell = Number(e.target.value);
     save();

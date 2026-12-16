@@ -25,7 +25,7 @@ const { pathToFileURL } = require('node:url');
       await p.screenshot({ path: 'target/' + n + '.png' });
     };
     await p.evaluate(() =>
-      receive({ event: 'init', prefs: { done: true, compact: true, theme: 'dark', motion: false } }),
+      receive({ event: 'init', prefs: { done: true, autoSidebar: false, compact: true, theme: 'dark', motion: false } }),
     );
     await p.click('#dock [data-act="logo"]');
     assert.equal(await p.evaluate(() => which), '');
@@ -133,7 +133,8 @@ const { pathToFileURL } = require('node:url');
     const entering = () =>
       p.evaluate(() => panel.getAnimations({ subtree: true }).filter((a) => a.id === 'panel-in').length);
     assert.ok(await entering());
-    await p.waitForTimeout(450);
+    await p.evaluate(() => Promise.all(panel.getAnimations({ subtree: true })
+      .filter((a) => a.id === 'panel-in').map((a) => a.finished)));
     await p.evaluate(() => act('toggle:adblock'));
     assert.equal(await entering(), 0);
     await p.evaluate(() => act('vpn'));
@@ -187,7 +188,7 @@ const { pathToFileURL } = require('node:url');
     await q.addInitScript({ content: '(() => {\n' + source + '\n})();' });
     await q.goto('https://example.org/');
     await q.click('a', { button: 'middle' });
-    assert.deepEqual(await q.evaluate(() => messages), ['middle:https://example.net/link']);
+    assert.deepEqual(await q.evaluate(() => messages), ['page-enter', 'middle:https://example.net/link']);
     await q.evaluate(() => {
       __webifyMedia('volume', 0.42);
       __webifyMedia('captions', [[0, 5, 'Привет']]);

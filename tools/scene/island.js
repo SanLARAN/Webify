@@ -59,6 +59,9 @@ function create() {
     wave = 0;
   let time = 0;
   const target = document.getElementById('petIsland');
+  window.addEventListener('yste-reaction', (e) => {
+    if (moving && e.detail === 'happy') model.react(time);
+  });
   target.onclick = () => {
     if (moving) model.react(time);
   };

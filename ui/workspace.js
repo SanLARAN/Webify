@@ -21,6 +21,7 @@ function providers() {
 function renderScreen(name, title, content) {
   const views = {
     settings: ['Настройки', 'settings'],
+    downloads: ['Загрузки', 'downloads'],
     store: ['Webify Store', 'store'],
     vpn: ['Webify VPN', 'vpn'],
     account: ['Logify', 'user'],
@@ -179,7 +180,7 @@ function tabRows() {
         : '';
       html.push(`<div class="twig ${depth ? 'nested' : ''} ${t === selected ? 'selectedRow' : ''}" style="--level:${Math.min(depth, 4)}">
       ${fold}<button class="tab ${t === active ? 'active' : ''}" data-item="${t.id}" data-act="tab:${t.id}" title="${esc(t.title)}"><div class="siteMark">${tabIcon(t)}${typeMark(t)}</div>
-      <span>${esc(t.title)}</span>${folded && kids.length ? '<small class="branchCount">' + kids.length + '</small>' : ''}
+      <span>${esc(t.title)}</span>${sleepMark(t)}${folded && kids.length ? '<small class="branchCount">' + kids.length + '</small>' : ''}
       </button>${soundMark(mix) || (t.url ? btn('media:' + t.id, 'Звук, видео и VPN', 'settings', 'mixButton') : '')}${dissolve}<button class="branchControl kill" title="Закрыть вкладку" aria-label="Закрыть вкладку" data-act="close:${t.id}">${icon('close', 13)}</button></div>`);
       if (!folded) for (let i = kids.length - 1; i >= 0; i--) queue.push([kids[i], depth + 1]);
     }

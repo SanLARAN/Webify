@@ -67,7 +67,7 @@ function railTabs() {
   const html = tabs
     .map(
       (t) =>
-        `<div class="railEntry"><button class="railTab${t === active ? ' chosen' : ''}" data-item="${t.id}" data-act="tab:${t.id}" aria-label="${esc(t.title)}">${tabIcon(t)}${typeMark(t)}</button>${soundMark(t)}</div>`,
+        `<div class="railEntry"><button class="railTab${t === active ? ' chosen' : ''}" data-item="${t.id}" data-act="tab:${t.id}" aria-label="${esc(t.title)}">${tabIcon(t)}${typeMark(t)}${sleepMark(t)}</button>${soundMark(t)}</div>`,
     )
     .join('');
   if ($('#railTabs').innerHTML !== html) {
