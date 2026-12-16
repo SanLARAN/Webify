@@ -8,6 +8,10 @@ const esc = (s) =>
     (c) => ({ '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '&': '&amp;' })[c],
   );
 const paths = {
+  book: 'M12 6Q8 3 2 4v15q6-1 10 2 4-3 10-2V4q-6-1-10 2v15',
+  bag: 'M4 8h16l1 13H3L4 8Zm4 0a4 4 0 0 1 8 0M8 11v1m8-1v1',
+  key: 'M13 14a6 6 0 1 0-3-3L2 19v3h4v-3h3v-3h2ZM17 7h.01',
+  detach: 'M4 3v10q0 5 5 5h10m-5-5 5 5-5 5M12 3h8v8M20 3l-9 9',
   folder: 'M2 6q0-2 2-2h6l3 3h7q2 0 2 2v9q0 2-2 2H4q-2 0-2-2Z',
   collapse: 'M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2M9 4v16',
   back: 'M19 12H5m7-7-7 7 7 7',
@@ -191,8 +195,7 @@ function colors() {
 }
 function toolbar() {
   saveTabs();
-  railTabs();
-  if (!dragging?.ghost) $('#tabs').innerHTML = tabRows();
+  refreshTabList();
   $('#count').textContent = tabs.length;
   $('#mode').innerHTML =
     icon(active.private ? 'private' : 'globe', 16) +
@@ -274,7 +277,7 @@ function show() {
   $('#coveredSite').textContent = active.url && !missing ? new URL(active.url).hostname : '';
   post('show', { id: active.url ? active.id : 0, cover: panel.open || missing });
 }
-function select(t) {
+function select(t, keepFolds = false) {
   closeMixer();
   if (!t) return;
   if (active !== t) photograph(active);
@@ -286,17 +289,17 @@ function select(t) {
     t.busy = true;
     post('open', { id: t.id, url: t.url, private: false, otp: prefs.otp });
   }
-  if (t.group) t.group.folded = false;
+  if (!keepFolds) revealBranch(t);
   document.body.classList.toggle('web', !!t.url);
   $('#url').blur();
   $('#query').value = '';
   toolbar();
-  $('.tab.active')?.scrollIntoView({ block: 'nearest' });
+  $('#tabs .selectedRow')?.scrollIntoView({ block: 'nearest' });
   show();
 }
-function newTab(url = '', priv = prefs.private) {
+function newTab(url = '', priv = prefs.private, parent = null) {
   const t = { id: ++seq, url: '', title: 'Новая вкладка', private: !!vpn || priv, zoom: 1 };
-  tabs.push(t);
+  placeTab(t, parent);
   select(t);
   if (url) go(url);
 }
@@ -306,6 +309,7 @@ function closeTab(t) {
   const i = tabs.indexOf(t);
   if (!t.private && t.url) closed = [t.url, ...closed].slice(0, 20);
   post('close', { id: t.id });
+  promoteChildren(t);
   tabs.splice(i, 1);
   if (!tabs.length) newTab();
   else select(active === t ? tabs[Math.min(i, tabs.length - 1)] : active);
@@ -342,13 +346,15 @@ function go(s) {
   active.missing = false;
   active.search = searchFrom(url);
   missingState();
-  Object.assign(active, { url, title: new URL(url).hostname, busy: true });
+  Object.assign(active, { url, favicon: '', playing: false, title: new URL(url).hostname, busy: true });
   toolbar();
   post('open', { id: active.id, url, private: active.private, otp: prefs.otp });
 }
 function hide() {
   returningToSetup = false;
   pinBatch = [];
+  if (which === 'store') chromePending = null;
+  if (which === 'preview') post('cancelPreview', { ticket: panel.dataset.ticket });
   if (which === 'link') post('cancelLink');
   if (panel.open) {
     suggestion = null;
@@ -439,7 +445,7 @@ function settings() {
       )
       .join(
         '',
-      )}</div><div class="box">${toggle('clock', 'Часы и дата')}${toggle('tiles', 'Быстрые ссылки')}${toggle('mascot', 'Маскот', 'На новой вкладке')}${toggle('pinterest', 'Pinterest', 'Чёрный интерфейс и выбор пинов по Alt + ЛКМ. Изменения действуют в новых вкладках.')}${toggle('motion', 'Плавные переходы')}${toggle('dense', 'Компактные вкладки')}${toggle('colorful', 'Цветные значки сайтов')}</div><h3>Вкладки и защита</h3><div class="box">${toggle('split', 'Две вкладки по щелчку колёсиком', 'Наведите мышь на одну из сторон, чтобы развернуть её.')}<label class="line">Задержка<select class="field" id="dwell">${[900, 1600, 3000, 5000].map((n) => '<option value="' + n + '" ' + (n === prefs.dwell ? 'selected' : '') + '>' + n / 1000 + ' с</option>').join('')}</select></label>${toggle('previews', 'Предпросмотр при наведении')}${toggle('adblock', 'Блокировать рекламу', 'Блокирует запросы к известным рекламным доменам. Обновите открытую страницу после изменения.')}</div><h3>Обновления</h3><div class="box">${toggle('updates', 'Проверять GitHub при запуске', 'Проверка через прямое подключение. Установка после подтверждения.')}${line('checkVersion', 'Проверить обновления', 'reload', 'v0.9.4')}</div><h3>Профиль и приватность</h3><div class="box">${line('import', 'Перенос данных', 'import')}${line('vault', 'Импортированные пароли', 'private')}${toggle('private', 'Приватные вкладки по умолчанию', 'После перезапуска можно восстановить только обычные вкладки.')}${toggle('passwords', 'Предлагать сохранять логины и пароли', 'Встроенный менеджер WebView2 в обычных вкладках. Отключение не удалит сохранённые данные.')}${toggle('otp', 'Коды из писем', 'Подстановка по нажатию в новых вкладках HTTPS.')}</div><h3>Поисковая система</h3>${searchChoices()}<div></div><small>Нажмите правой кнопкой на быструю ссылку, чтобы изменить или удалить её.</small>`,
+      )}</div><div class="box">${toggle('clock', 'Часы и дата')}${toggle('tiles', 'Быстрые ссылки')}${toggle('mascot', 'Маскот', 'На новой вкладке')}${toggle('pinterest', 'Pinterest', 'Чёрный интерфейс и выбор пинов по Alt + ЛКМ. Изменения действуют в новых вкладках.')}${toggle('motion', 'Плавные переходы')}${toggle('dense', 'Компактные вкладки')}${toggle('colorful', 'Цветные значки сайтов')}</div><h3>Вкладки и защита</h3><div class="box">${toggle('split', 'Две вкладки по щелчку колёсиком', 'Наведите мышь на одну из сторон, чтобы развернуть её.')}<label class="line">Задержка<select class="field" id="dwell">${[900, 1600, 3000, 5000].map((n) => '<option value="' + n + '" ' + (n === prefs.dwell ? 'selected' : '') + '>' + n / 1000 + ' с</option>').join('')}</select></label>${toggle('previews', 'Предпросмотр при наведении')}${toggle('adblock', 'Блокировать рекламу', 'Блокирует запросы к известным рекламным доменам. Обновите открытую страницу после изменения.')}</div><h3>Обновления</h3><div class="box">${toggle('updates', 'Проверять GitHub при запуске', 'Проверка через прямое подключение. Установка после подтверждения.')}${line('checkVersion', 'Проверить обновления', 'reload', 'v0.9.5')}</div><h3>Профиль и приватность</h3><div class="box">${line('import', 'Перенос данных', 'import')}${line('vault', 'Импортированные пароли', 'private')}${toggle('private', 'Приватные вкладки по умолчанию', 'После перезапуска можно восстановить только обычные вкладки.')}${toggle('passwords', 'Предлагать сохранять логины и пароли', 'Встроенный менеджер WebView2 в обычных вкладках. Отключение не удалит сохранённые данные.')}${toggle('otp', 'Коды из писем', 'Подстановка по нажатию в новых вкладках HTTPS.')}</div><h3>Поисковая система</h3>${searchChoices()}<div></div><small>Нажмите правой кнопкой на быструю ссылку, чтобы изменить или удалить её.</small>`,
     'wide',
   );
 }
@@ -596,6 +602,18 @@ function act(raw) {
     case 'photo':
       $('#photo').click();
       break;
+    case 'branch':
+      if (t) {
+        t.folded = !t.folded;
+        toolbar();
+      }
+      break;
+    case 'dissolve':
+      if (t) {
+        promoteChildren(t);
+        toolbar();
+      }
+      break;
     case 'fold':
     case 'rename':
     case 'ungroup': {
@@ -613,7 +631,7 @@ function act(raw) {
       break;
     }
     case 'extract':
-      if (t) delete t.group;
+      if (t) moveTab(t, null);
       hide();
       toolbar();
       break;
@@ -736,6 +754,7 @@ function act(raw) {
       if (!active.url) return $('#query').focus();
       forgetSnapshot(active);
       active.favicon = '';
+      active.playing = false;
       active.direct = false;
       active.volume = undefined;
       active.search = null;
@@ -920,8 +939,10 @@ function act(raw) {
     case 'folder':
     case 'zip':
     case 'publish':
-    case 'install':
       busy(a);
+      break;
+    case 'install':
+      if (which === 'preview') busy(a, { ticket: panel.dataset.ticket });
       break;
     case 'connect':
       busy('connect', {
@@ -952,6 +973,15 @@ function act(raw) {
       store();
       if (arg === 'home') requestCatalog(0);
       break;
+    case 'downloadChrome': {
+      const button = $('#downloadChrome');
+      if (!button?.dataset.extension || button.disabled) return;
+      chromePending = button.dataset.extension;
+      button.disabled = true;
+      button.textContent = 'Проверяем…';
+      post('downloadChrome', { extension: chromePending });
+      break;
+    }
     case 'google':
       if (arg === 'home') post('chromeStore', { visible: true, query: '' });
       else post(arg, { id: 900000000 });
@@ -1148,6 +1178,10 @@ window.receive = (m) => {
     if (which === 'link' || which === 'account' || which === 'submit') account();
   }
   if (m.error) {
+    if (chromePending) {
+      chromePending = null;
+      updateChromeButton();
+    }
     updating = false;
     if (active?.busy && !panel.open) {
       active.busy = false;
@@ -1181,10 +1215,19 @@ window.receive = (m) => {
     case 'thumbnail':
       rememberSnapshot(t, m);
       break;
+    case 'audio':
+      if (t?.url) {
+        t.playing = !!m.playing;
+        refreshTabList();
+      }
+      break;
+    case 'iconChanged':
+      if (t?.url) post('favicon', { id: t.id });
+      break;
     case 'favicon':
-      if (t && t.url && m.data) {
+      if (t && t.url && m.data && (!m.url || m.url === t.url)) {
         t.favicon = m.data;
-        railTabs();
+        refreshTabList();
       }
       break;
     case 'route':
@@ -1303,7 +1346,7 @@ window.receive = (m) => {
       act(m.cmd);
       break;
     case 'popup':
-      if (t && !panel.open) newTab(m.url, t.private);
+      if (t && !panel.open) newTab(m.url, t.private, t);
       break;
     case 'field':
       if (t && !!t.otp !== m.visible) {
@@ -1340,6 +1383,7 @@ window.receive = (m) => {
     case 'load':
       if (m.id === 900000000 && which === 'store' && marketTab === 'chrome') {
         if (m.event === 'refused') note('Переход за пределы магазина заблокирован · ' + m.host);
+        if (m.event === 'nav' || m.event === 'load') updateChromeButton(m.url);
         if (m.event === 'load') {
           $('#chromeSearch').setAttribute('aria-busy', String(m.busy));
           if (m.url?.startsWith('https://')) $('#storeHost').textContent = new URL(m.url).host;
@@ -1421,21 +1465,32 @@ window.receive = (m) => {
       break;
     case 'installed':
       installed = m.list;
+      if (which === 'store' && marketTab === 'chrome') updateChromeButton();
       if (which === 'store') {
         if (marketTab === 'mine') store();
         else if (marketTab === 'home') paintMarket();
       }
       break;
     case 'extensionsChanged':
-      act('store');
+      marketTab = 'mine';
+      store();
+      post('installed');
       note('Список расширений изменён');
       break;
     case 'preview': {
       const x = m.info;
+      if (x.chrome) {
+        if (which !== 'store' || marketTab !== 'chrome' || x.chrome !== chromePending) {
+          post('cancelPreview', { ticket: x.ticket });
+          return;
+        }
+        chromePending = null;
+      }
+      panel.dataset.ticket = x.ticket;
       dialog(
         'preview',
         'Добавить расширение?',
-        `<h3>${esc(x.name)} · ${esc(x.version)}</h3><p>${esc(x.description)}</p><h3>Разрешения и сайты</h3><p>${esc(x.access.join(' · ') || 'Не указаны')}</p><small>Устанавливайте только доверенные расширения. Их код может читать данные доступных им страниц.</small>${action('install', 'Установить в обычный профиль', 'primary full')}`,
+        `${x.chrome ? '<small>Chrome Web Store · Подписи проверены<br>' + esc(x.chrome) + '</small>' : ''}<h3>${esc(x.name)} · ${esc(x.version)}</h3><p>${esc(x.description)}</p><h3>Разрешения и сайты</h3><p>${esc(x.access.join(' · ') || 'Не указаны')}</p><small>Устанавливайте только доверенные расширения. Их код может читать данные доступных им страниц.</small>${action('install', 'Установить в обычный профиль', 'primary full')}`,
       );
       break;
     }
@@ -1460,12 +1515,11 @@ $('#dock').innerHTML =
   $('.brand svg').outerHTML +
   '</button><hr>' +
   btn('home', 'На главную') +
-  btn('bookmarks', 'Закладки', 'star') +
   btn('history', 'История') +
-  btn('store', 'Webify Store') +
-  btn('vpn', 'VPN') +
+  btn('vpn', 'VPN', 'key') +
   btn('account', 'Logify', 'user');
-$('#railSettings').innerHTML = btn('settings', 'Настройки');
+$('#railSettings').innerHTML =
+  btn('bookmarks', 'Закладки', 'book') + btn('store', 'Webify Store', 'bag') + btn('settings', 'Настройки');
 $('#collapse').innerHTML = btn('collapse', 'Свернуть панель');
 $('#addTab').innerHTML = line('new', 'Новая вкладка', 'plus', 'Ctrl T');
 $('#win').innerHTML =

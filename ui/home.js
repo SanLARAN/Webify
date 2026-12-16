@@ -5,6 +5,9 @@ function saveTabs() {
   const rows = tabs
     .filter((t) => !t.private && !t.direct && /^https?:\/\//.test(t.url))
     .map((t) => ({
+      tab: t.id,
+      parent: t.parent?.id,
+      collapsed: !!t.folded,
       url: t.url,
       private: false,
       active: t === active,
@@ -62,7 +65,8 @@ function answerResume(yes) {
     saveTabs();
     return;
   }
-  const groups = new Map();
+  const groups = new Map(),
+    parents = new Map();
   tabs = list.map((item) => {
     const row = {
       id: ++seq,
@@ -78,6 +82,10 @@ function answerResume(yes) {
       if (!groups.has(g.id)) groups.set(g.id, { id: ++folderNumber, name: g.name, folded: g.folded });
       row.group = groups.get(g.id);
     }
+    const parent = parents.get(item.parent);
+    if (parent && parent.group === row.group) row.parent = parent;
+    if (item.tab) parents.set(item.tab, row);
+    row.folded = !!item.collapsed;
     return row;
   });
   select(
@@ -87,6 +95,7 @@ function answerResume(yes) {
         list.findIndex((row) => row.active),
       )
     ],
+    true,
   );
 }
 

@@ -145,8 +145,10 @@ const { pathToFileURL } = require('node:url');
     });
     await p.waitForTimeout(480);
     const widths = await p.evaluate(() => calls.filter((v) => v.op === 'frame').map((v) => v.left));
-    assert.ok(widths.some((x) => x > 70 && x < 280));
-    assert.equal(widths.at(-1), 280);
+    const sideEdge = await p.evaluate(() => document.getElementById('side').getBoundingClientRect().right);
+    assert.equal(sideEdge, 314);
+    assert.ok(widths.some((x) => x > 70 && x < sideEdge));
+    assert.equal(widths.at(-1), sideEdge);
     await p.emulateMedia({ reducedMotion: 'reduce' });
     await p.evaluate(() => {
       act('collapse');

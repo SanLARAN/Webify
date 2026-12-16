@@ -235,6 +235,33 @@ pub fn create(context: &mut WebContext, opts: PageOptions) -> Result<WebView> {
         // NavigationCompleted is for the main frame, unlike WebResourceResponseReceived.
         // Never replace a page because a thumbnail, iframe or API request returned 404.
         if id != 0 && id != crate::CHROME {
+            let audio = proxy.clone();
+            let changed = webview2_com::IsDocumentPlayingAudioChangedEventHandler::create(
+                Box::new(move |wv, _| {
+                    if let Some(wv) = wv {
+                        let mut playing = Default::default();
+                        wv.cast::<ICoreWebView2_8>()?
+                            .IsDocumentPlayingAudio(&mut playing)?;
+                        send(
+                            &audio,
+                            json!({"event":"audio","id":id,"playing":playing.as_bool()}),
+                        );
+                    }
+                    Ok(())
+                }),
+            );
+            view.webview()
+                .cast::<ICoreWebView2_8>()?
+                .add_IsDocumentPlayingAudioChanged(&changed, &mut 0)?;
+            let favicon = proxy.clone();
+            let changed =
+                webview2_com::FaviconChangedEventHandler::create(Box::new(move |_, _| {
+                    send(&favicon, json!({"event":"iconChanged","id":id}));
+                    Ok(())
+                }));
+            view.webview()
+                .cast::<ICoreWebView2_15>()?
+                .add_FaviconChanged(&changed, &mut 0)?;
             let fullscreen = proxy.clone();
             let changed = webview2_com::ContainsFullScreenElementChangedEventHandler::create(
                 Box::new(move |wv, _| {

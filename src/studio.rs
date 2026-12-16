@@ -157,6 +157,7 @@ pub(crate) fn capture(page: &WebView, p: Proxy, id: u64, token: u64, icon: bool)
     unsafe {
         let wv = page.webview();
         if icon {
+            let url = page.url()?;
             wv.cast::<ICoreWebView2_15>()?.GetFavicon(
                 COREWEBVIEW2_FAVICON_IMAGE_FORMAT_PNG,
                 &GetFaviconCompletedHandler::create(Box::new(move |status, stream| {
@@ -165,7 +166,7 @@ pub(crate) fn capture(page: &WebView, p: Proxy, id: u64, token: u64, icon: bool)
                     {
                         send(
                             &p,
-                            json!({"event":"favicon","id":id,"data":image(&s,128*1024)?}),
+                            json!({"event":"favicon","id":id,"url":url,"data":image(&s,128*1024)?}),
                         );
                     }
                     Ok(())

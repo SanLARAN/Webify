@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 mod bookmarks;
 mod browser;
+mod chrome;
 mod extensions;
 mod justify;
 mod migration;
@@ -309,6 +310,13 @@ impl App {
                         let bypass = tunnel::bypass(&v["bypass"])?;
                         return Ok(Msg::Connected(tunnel::start(&out)?, name, bypass));
                     }
+                    "downloadChrome" => {
+                        return Ok(Msg::Package(chrome::download(
+                            text(&v, "extension"),
+                            &base,
+                            port,
+                        )?));
+                    }
                     "builtin" => {
                         return Ok(Msg::Package(extensions::builtin(&base, text(&v, "kind"))?));
                     }
@@ -463,6 +471,19 @@ impl App {
             "drag" => {
                 let _ = self.window.drag_window();
             }
+            "downloadChrome" => {
+                ensure!(
+                    self.covered && self.chrome && !self.offline,
+                    "Откройте Chrome Web Store"
+                );
+                let url = self.pages.get(&CHROME).context("Откройте каталог")?.url()?;
+                let extension = chrome::listing(&url).context("Откройте страницу расширения")?;
+                ensure!(
+                    extension == text(&v, "extension"),
+                    "Страница изменилась. Выберите расширение ещё раз."
+                );
+                self.worker(v);
+            }
             "chromeStore" => {
                 self.chrome = v["visible"] == true;
                 if self.chrome && self.covered {
@@ -580,12 +601,32 @@ impl App {
                 let n = migration::preferences(&self.pages[&0])?;
                 self.emit(json!({"event":"preferences","count":n}));
             }
+            "cancelPreview" => {
+                if self
+                    .pending
+                    .as_ref()
+                    .is_some_and(|p| p.info["ticket"] == v["ticket"])
+                {
+                    self.pending = None;
+                }
+            }
             "installed" | "install" | "remove" => {
                 if !self.pages.contains_key(&0) {
                     self.page(0, "", false, false)?;
                 }
                 let path = if op == "install" {
-                    Some(self.pending.take().context("Выберите расширение")?.path)
+                    ensure!(
+                        self.pending.as_ref().is_some_and(
+                            |p| p.info["ticket"] == v["ticket"] && v["ticket"].is_string()
+                        ),
+                        "Выберите расширение ещё раз"
+                    );
+                    Some(
+                        self.pending
+                            .take()
+                            .context("Выберите расширение")?
+                            .persist(),
+                    )
                 } else {
                     None
                 };
@@ -738,7 +779,9 @@ fn run() -> Result<()> {
                     app.bypass = bypass;
                     app.switch(Some(t), &name)
                 }
-                Msg::Package(pkg) => {
+                Msg::Package(mut pkg) => {
+                    if pkg.info["chrome"].is_string() && (!app.covered || !app.chrome) { return; }
+                    pkg.info["ticket"]=json!(uuid::Uuid::new_v4().to_string());
                     app.emit(json!({"event":"preview","info":pkg.info}));
                     app.pending = Some(pkg);
                 }

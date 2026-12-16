@@ -38,6 +38,7 @@ test('Tabs join a folder, move between folders and detach without losing their s
     b = { id: 2 },
     c = { id: 3 },
     d = { id: 4 };
+  ctx.tabs = [a, b, c, d];
   ctx.moveTab(a, b);
   assert.equal(a.group, b.group);
   assert.equal(a.group.name, 'Папка 1');

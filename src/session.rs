@@ -24,7 +24,15 @@ fn snapshot(rows: &Value) -> Result<Value> {
                 .collect::<String>();
             json!({"id": id, "name": name, "folded": row["folded"] == true})
         });
-        list.push(json!({"url":url,"active":row["active"]==true,"group":group}));
+        let mut saved = json!({"url":url,"active":row["active"]==true,"group":group});
+        if let Some(tab) = row["tab"].as_u64() {
+            saved["tab"] = json!(tab);
+            saved["collapsed"] = json!(row["collapsed"] == true);
+            if let Some(parent) = row["parent"].as_u64() {
+                saved["parent"] = json!(parent);
+            }
+        }
+        list.push(saved);
     }
     Ok(Value::Array(list))
 }
@@ -79,6 +87,16 @@ fn restores_public_tabs_only() -> Result<()> {
         load(root)?,
         json!([{"url":"https://example.org/a","active":true,"group":{"id":2,"name":"Справка","folded":false}}])
     );
+    save(
+        root,
+        &json!([
+            {"tab":4,"url":"https://example.org/a","collapsed":true,"private":false},
+            {"tab":5,"parent":4,"url":"https://example.org/b","private":false}
+        ]),
+    )?;
+    let saved = load(root)?;
+    assert_eq!(saved[0]["collapsed"], true);
+    assert_eq!(saved[1]["parent"], saved[0]["tab"]);
     save(root, &json!([]))?;
     assert!(!root.join("tabs.dat").exists());
     Ok(())

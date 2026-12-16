@@ -225,3 +225,334 @@ dialog[open]::backdrop {
     animation: none;
   }
 }
+
+/* Continuous black spine with separate browsing and library controls. */
+#rail {
+  inset: 0 auto 0 0;
+  width: 62px;
+  padding: 13px 0 14px;
+  align-items: center;
+  border-radius: 0;
+  background: #030304;
+  box-shadow: none;
+  color: white;
+}
+#rail :is(#dock, #railSettings) {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  gap: 10px;
+}
+#rail #dock hr {
+  display: none;
+}
+#rail :is(#dock, #railSettings) button,
+#rail .railTab {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  box-shadow: none;
+  background: none;
+  color: #f5f5f7;
+  transition:
+    background 0.22s,
+    transform 0.28s var(--ease);
+}
+#rail :is(#dock, #railSettings) button:hover,
+#rail .railTab:hover {
+  background: #222224;
+  transform: scale(1.05);
+}
+#rail :is(.railTab.chosen, #dock button.current) {
+  background: #1e1e20;
+  box-shadow: inset 0 0 0 1px #ffffff0f;
+}
+#rail .railTab.chosen:before {
+  left: -8px;
+  background: #fff;
+  height: 12px;
+}
+#rail :is(#dock, #railSettings) svg {
+  width: 22px;
+  height: 22px;
+  stroke-width: 1.55;
+}
+#rail #dock [data-act='logo'] svg {
+  width: 26px;
+  height: 26px;
+}
+#rail #railSettings [data-act='settings'] {
+  background:
+    radial-gradient(circle at 30% 16%, #ffffffad, transparent 45%),
+    conic-gradient(#9283ff, #3eded3, #ffe27c, #ff615e, #ed4297, #9283ff);
+  width: 26px;
+  height: 26px;
+  margin: 7px;
+  box-shadow: inset 0 0 0 1px #ffffff33;
+}
+#railSettings [data-act='settings'] svg {
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+#railSettings [data-act='settings']:is(:focus-visible, :hover) svg {
+  opacity: 1;
+  filter: drop-shadow(0 1px 3px #0008);
+}
+#railTabs {
+  width: 100%;
+  margin-block: 15px;
+  gap: 5px;
+}
+body.compact #rail {
+  width: 70px;
+}
+@media (max-width: 1020px) {
+  #rail {
+    width: 70px;
+  }
+}
+#railSettings {
+  margin-top: auto;
+}
+#rail .railTab img {
+  width: 20px;
+  height: 20px;
+}
+@media (min-width: 1021px) {
+  body:not(.compact) {
+    --left: 314px;
+  }
+  #side {
+    left: 62px;
+    width: 252px;
+    padding-inline: 10px;
+    gap: 13px;
+  }
+}
+#side #identity {
+  padding-inline: 10px;
+}
+#side .group {
+  padding-top: 12px;
+}
+#side #library .line,
+#side #bottom .line,
+#side #addTab .line {
+  min-height: 34px;
+  padding-block: 6px;
+}
+#side #tabs {
+  gap: 2px;
+  overflow-x: hidden;
+  min-height: 46px;
+  padding: 1px;
+}
+#side #tabs .twig {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0;
+  min-width: 0;
+  flex: none;
+  border-radius: 12px;
+  margin-left: calc(10px * var(--level));
+  padding: 0 4px 0 18px;
+  transition:
+    background 0.2s,
+    box-shadow 0.25s;
+}
+#side #tabs .twig:hover {
+  background: var(--over);
+}
+#side #tabs .twig.selectedRow {
+  background: var(--active);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+#side #tabs .twig.nested:before {
+  content: '';
+  position: absolute;
+  left: -2px;
+  top: -3px;
+  height: 56%;
+  width: 11px;
+  border: solid var(--line);
+  border-width: 0 0 1px 1px;
+  border-radius: 0 0 0 7px;
+  pointer-events: none;
+}
+#side #tabs .twig .tab {
+  background: none;
+  box-shadow: none;
+  flex: 1;
+  min-width: 0;
+  padding: 0 2px;
+  gap: 10px;
+  margin: 0;
+  font-size: 12.75px;
+}
+#side .branchControl {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 22px;
+  border-radius: 7px;
+  color: var(--muted);
+  background: none;
+  padding: 0;
+}
+#side .branchControl:hover {
+  background: var(--active);
+  color: var(--fg);
+}
+#side .branchControl.twist {
+  position: absolute;
+  left: 0;
+  width: 18px;
+  color: var(--fg);
+  background: var(--face);
+}
+#side .twist svg {
+  transition: transform 0.23s var(--ease);
+}
+#side .twist[aria-expanded='false'] svg {
+  transform: rotate(-90deg);
+}
+#side .twig:not(:hover):not(:focus-within) .release {
+  position: absolute;
+  right: 26px;
+  opacity: 0;
+  pointer-events: none;
+}
+#side .branchCount {
+  color: var(--muted);
+  font-size: 11px;
+}
+#side .bundle .children {
+  padding: 0;
+}
+.siteMark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  font-size: 12px;
+}
+.siteMark img {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+}
+.typeMark {
+  position: absolute;
+  right: -5px;
+  bottom: -4px;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #24252a;
+  color: #c1c5ce;
+  box-shadow: 0 0 0 1px #08080b;
+}
+.typeMark.incog {
+  background: #504275;
+  color: #f5ebff;
+}
+.railTab .typeMark {
+  right: 1px;
+  bottom: 1px;
+}
+.eq,
+.silent {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  color: #44dfa7;
+  height: 16px;
+  width: 17px;
+}
+.eq b {
+  height: 13px;
+  width: 2px;
+  background: currentColor;
+  border-radius: 5px;
+  animation: soundtrack 0.7s ease-in-out infinite alternate;
+}
+.eq b:nth-child(2) {
+  height: 9px;
+  animation-delay: -0.45s;
+}
+.eq b:nth-child(3) {
+  height: 15px;
+  animation-delay: -0.28s;
+}
+.eq b:nth-child(4) {
+  height: 8px;
+  animation-delay: -0.1s;
+}
+@keyframes soundtrack {
+  from {
+    transform: scaleY(0.28);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+.railTab :is(.eq, .silent) {
+  position: absolute;
+  left: -4px;
+  top: 0;
+  background: #111;
+  border-radius: 6px;
+}
+.silent {
+  color: var(--muted);
+  font-size: 16px;
+}
+#side #tabs .mixButton.showSound {
+  display: grid;
+}
+[data-theme='light'] #side .eq {
+  color: #067052;
+}
+#side .mixButton {
+  flex: none;
+}
+@media (max-height: 680px) {
+  #rail :is(#dock, #railSettings) {
+    gap: 3px;
+  }
+  #rail :is(#dock, #railSettings) button {
+    width: 34px;
+    height: 34px;
+  }
+  #side #library,
+  #side #bottom {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .eq b {
+    animation: none;
+  }
+}
+[data-motion='off'] .eq b {
+  animation: none;
+}
+#chromeSearch #downloadChrome {
+  background: #19191b;
+  color: white;
+  min-width: 155px;
+}
+#chromeSearch #downloadChrome:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+#chromeSearch input {
+  min-width: 60px;
+}

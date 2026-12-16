@@ -66,7 +66,7 @@ function railTabs() {
   const html = tabs
     .map(
       (t) =>
-        `<button class="railTab${t === active ? ' chosen' : ''}" data-item="${t.id}" data-act="tab:${t.id}" aria-label="${esc(t.title)}">${tabIcon(t)}${t.volume === 0 ? '<i>×</i>' : ''}</button>`,
+        `<button class="railTab${t === active ? ' chosen' : ''}" data-item="${t.id}" data-act="tab:${t.id}" aria-label="${esc(t.title)}">${tabIcon(t)}${typeMark(t)}${soundMark(t)}</button>`,
     )
     .join('');
   if ($('#railTabs').innerHTML !== html) {
@@ -161,11 +161,11 @@ function choosePane(t) {
 function openPair(source, url) {
   if (mediaId) closeMixer();
   if (offline || source !== active || panel.open || !/^https?:\/\//.test(url)) return;
-  if (!prefs.split || source.missing) return newTab(url, source.private);
+  if (!prefs.split || source.missing) return newTab(url, source.private, source);
   cancelDuo();
   clearPreview();
   const t = { id: ++seq, url, title: new URL(url).hostname, private: source.private, zoom: 1, busy: true };
-  tabs.push(t);
+  placeTab(t, source);
   active = t;
   duo = { left: source, right: t, ratio: 0.995 };
   document.body.classList.add('duo');
@@ -293,7 +293,7 @@ function mixCommand(t, m) {
   if (cmd === 'volume') {
     t.volume = Math.min(100, Math.max(0, Number(m.value) || 0));
     post('media', { id, cmd, value: t.volume / 100 });
-    railTabs();
+    refreshTabList();
     return;
   }
   closeMixer();

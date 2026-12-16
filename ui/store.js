@@ -79,7 +79,29 @@ function paintMarket() {
       : '');
 }
 
+let chromePending = null,
+  chromeLocation = '';
+function updateChromeButton(raw = chromeLocation) {
+  chromeLocation = raw;
+  const button = $('#downloadChrome');
+  if (!button) return;
+  let id = '';
+  try {
+    const url = new URL(raw);
+    if (url.origin === 'https://chromewebstore.google.com')
+      id = url.pathname.match(/^\/detail\/(?:[^/]+\/)?([a-p]{32})\/?$/)?.[1] || '';
+    $('#storeHost').textContent = url.host;
+  } catch {}
+  const exists = id && installed.some((x) => x.id === id);
+  button.dataset.extension = id;
+  button.textContent = chromePending ? 'Проверяем…' : exists ? 'Установлено' : 'Добавить в Webify';
+  button.disabled = !!chromePending || !id || !!exists;
+  $('#chromeHint').textContent = id
+    ? 'После проверки пакета вы увидите список разрешений.'
+    : 'Откройте карточку расширения Manifest V3.';
+}
 function store() {
+  chromePending = null;
   const google = marketTab === 'chrome',
     mine = marketTab === 'mine';
   const nav = (id, title) =>
@@ -90,8 +112,8 @@ function store() {
  <div class="screenWin">${$('#win').innerHTML}</div></header>`;
   const googleView = () => `<form id="chromeSearch">
  ${btn('google:back', 'Назад', 'back')}${btn('google:forward', 'Вперёд', 'forward')}${btn('google:reload', 'Обновить', 'reload')}${btn('google:home', 'Каталог', 'home')}
- <input name="query" placeholder="Поиск в Chrome Web Store" aria-label="Поиск в Chrome Web Store" maxlength="160"><button class="btn">Найти</button>${imports}</form>
- <small id="heading"><span id="storeHost">chromewebstore.google.com</span>　 /　 Для установки в Webify выберите ZIP или папку с manifest.json (MV3).</small>`;
+ <input name="query" placeholder="Поиск в Chrome Web Store" aria-label="Поиск в Chrome Web Store" maxlength="160"><button class="btn">Найти</button><button type="button" class="btn" id="downloadChrome" data-act="downloadChrome" disabled>Добавить в Webify</button></form>
+ <small id="heading"><span id="storeHost">chromewebstore.google.com</span>　 /　 <span id="chromeHint"></span></small>`;
   const search = `<form id="storeSearch">${icon('search', 21)}<input type="search" id="marketTerm" maxlength="80" placeholder="Поиск расширений" aria-label="Поиск расширений" value="${esc(marketQuery)}"><button type="submit" class="btn primary">Найти</button></form>
  <div class="marketLine"><div class="filters">${['Все', 'Чтение', 'Интерфейс', 'Сообщество'].map((c) => action('category:' + c, c)).join('')}</div>${action('submit', 'Опубликовать ↗', 'primary')}</div>
  <div id="results" aria-live="polite"></div>`;
@@ -104,5 +126,6 @@ function store() {
     $('#marketTerm').oninput = () => requestCatalog(0, 320);
     paintMarket();
   }
+  if (google) updateChromeButton();
   if (native) post('chromeStore', { visible: google });
 }

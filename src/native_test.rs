@@ -59,6 +59,16 @@ fn webview_http_status() -> Result<()> {
     view.set_visible(true)?;
     studio::blocker(&view, std::rc::Rc::new(std::cell::Cell::new(true)))?;
     let proxy = events.create_proxy();
+    // Generate sound only inside a muted, isolated test WebView.
+    use windows::core::Interface;
+    use wry::WebViewExtWindows;
+    unsafe {
+        view.webview()
+            .cast::<webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_8>()?
+            .SetIsMuted(true)?;
+    }
+    let mut audio_played = false;
+    let mut audio_stopped = false;
     let mut captured = false;
     let mut pip = false;
     let mut full = Vec::new();
@@ -124,7 +134,21 @@ fn webview_http_status() -> Result<()> {
             }
             if v["event"] == "thumbnail" {
                 captured = text(&v, "data").starts_with("/9j/");
-                view.load_url(&format!("{base}/missing")).unwrap()
+                view.evaluate_script(r#"
+                    window.audio = new AudioContext();
+                    const tone=audio.createOscillator();
+                    tone.connect(audio.destination);
+                    audio.resume();
+                    tone.start();
+                    tone.stop(audio.currentTime+.65);
+                "#).unwrap();
+            }
+            if v["event"]=="audio" && v["id"]==1 {
+                if v["playing"]==true {audio_played=true}
+                else if audio_played && !audio_stopped {
+                    audio_stopped=true;
+                    view.load_url(&format!("{base}/missing")).unwrap();
+                }
             }
             if v["event"] == "notFound" {
                 missing.push(url.to_owned());
@@ -137,6 +161,10 @@ fn webview_http_status() -> Result<()> {
     assert!(ipc_ok, "Mixer IPC missing");
     assert!(pip, "Video Picture-in-Picture missing");
     assert_eq!(full, [true, false]);
+    assert!(
+        audio_played && audio_stopped,
+        "WebView2 did not report playback changes"
+    );
     assert!(captured, "WebView2 preview missing");
     assert!(loaded.iter().any(|u| u.ends_with("/ok")), "{loaded:?}");
     assert_eq!(missing, [format!("{base}/missing")]);
@@ -284,5 +312,80 @@ fn youtube_fullscreen() -> Result<()> {
         }
     });
     assert_eq!(full, [true, false]);
+    Ok(())
+}
+
+// Explicit opt-in. The test only installs into a fresh WebView2 profile.
+#[test]
+#[ignore = "requires Chrome Web Store and its own temporary WebView2 profile"]
+fn webstore_install() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let base = dir.path().join("Extensions");
+    fs::create_dir_all(&base)?;
+    let id = "eimadpbcbfnmbkopoojfekhnkhdbieeh";
+    let package = chrome::download(id, &base, None)?;
+    let mut events = EventLoopBuilder::<Msg>::with_user_event()
+        .with_any_thread(true)
+        .build();
+    let window = WindowBuilder::new().with_visible(false).build(&events)?;
+    let mut ctx = WebContext::new(Some(dir.path().join("test")));
+    let view = browser::create(
+        &mut ctx,
+        PageOptions {
+            proxy: events.create_proxy(),
+            window: &window,
+            id: 0,
+            url: "",
+            private: false,
+            otp: false,
+            pinterest: false,
+            passwords: false,
+            port: None,
+            bypass: "",
+        },
+    )?;
+    let proxy = events.create_proxy();
+    extensions::manage(
+        &view,
+        proxy.clone(),
+        base.clone(),
+        Some(package.persist()),
+        None,
+    )?;
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let mut installed = false;
+    let mut removed = false;
+    events.run_return(|event, _, flow| {
+        *flow = ControlFlow::WaitUntil(deadline);
+        if Instant::now() >= deadline {
+            *flow = ControlFlow::Exit;
+            return;
+        }
+        if let Event::UserEvent(Msg::Ui(v)) = event {
+            if v.get("error").is_some() {
+                eprintln!("{}", v["error"]);
+                *flow = ControlFlow::Exit;
+                return;
+            }
+            match text(&v, "event") {
+                "extensionsChanged" => {
+                    extensions::manage(&view, proxy.clone(), base.clone(), None, None).unwrap()
+                }
+                "installed" if !installed => {
+                    eprintln!("Installed {:?}", v["list"]);
+                    assert_eq!(v["list"][0]["id"], id);
+                    installed = true;
+                    extensions::manage(&view, proxy.clone(), base.clone(), None, Some(id.into()))
+                        .unwrap();
+                }
+                "installed" => {
+                    removed = v["list"] == json!([]);
+                    *flow = ControlFlow::Exit;
+                }
+                _ => {}
+            }
+        }
+    });
+    ensure!(installed && removed, "Install/remove did not complete");
     Ok(())
 }

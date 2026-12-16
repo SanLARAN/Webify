@@ -66,36 +66,123 @@ async function loadPhoto(file) {
     note('Выберите PNG, JPG или WebP до 25 МБ. Для больших фото уменьшите разрешение.');
   }
 }
-function tabRows() {
-  const seen = new Set();
-  const item = (t) =>
-    `<button class="tab ${t === active ? 'active' : ''}" data-item="${t.id}" data-act="tab:${t.id}" title="${esc(t.title)}">${icon(t.busy ? 'reload' : t.private ? 'private' : t.url ? 'globe' : 'home', 15)}<span>${esc(t.title)}</span>${t.url ? '<i class="mixButton" data-act="media:' + t.id + '" title="Звук, видео и VPN">' + icon('sound', 14) + '</i>' : ''}<i data-act="close:${t.id}" title="Закрыть вкладку">${icon('close', 14)}</i></button>`;
-  return tabs
-    .map((t) => {
-      const g = t.group;
-      if (!g) return item(t);
-      if (seen.has(g)) return '';
-      seen.add(g);
-      const group = tabs.filter((x) => x.group === g);
-      return `<section class="bundle" data-group="${g.id}"><div class="row"><button class="folder" data-act="fold:${g.id}">${icon('folder', 17)}<span class="ellipsis">${esc(g.name)}</span><small>${group.length}</small></button>${btn('rename:' + g.id, 'Управление папкой', 'edit')}</div><div class="children" ${g.folded ? 'hidden' : ''}>${group.map(item).join('')}</div></section>`;
-    })
-    .join('');
+function revealBranch(t) {
+  if (t.group) t.group.folded = false;
+  for (let p = t.parent; p; p = p.parent) p.folded = false;
 }
-function moveTab(source, target) {
+function placeTab(t, source) {
+  if (!source || !tabs.includes(source)) return tabs.push(t);
+  t.parent = source;
+  t.group = source.group;
+  revealBranch(t);
+  let i = tabs.indexOf(source) + 1;
+  const branch = new Set([source]);
+  while (i < tabs.length && branch.has(tabs[i].parent)) branch.add(tabs[i++]);
+  tabs.splice(i, 0, t);
+}
+function promoteChildren(t, items = tabs) {
+  for (const item of items) if (item.parent === t) item.parent = t.parent;
+  t.folded = false;
+}
+function moveTab(source, target, items = tabs) {
   if (!source || source === target) return;
+  // Manual folders act on a single tab. Keep descendants in their existing folder.
+  promoteChildren(source, items);
+  delete source.parent;
   if (!target) {
     delete source.group;
     return;
   }
-  const group = target.group || { id: ++folderNumber, name: 'Папка ' + folderNumber };
-  source.group = target.group = group;
-  group.folded = false;
+  if (!target.group) {
+    let root = target;
+    while (root.parent) root = root.parent;
+    const g = { id: ++folderNumber, name: 'Папка ' + folderNumber };
+    root.group = g;
+    for (const row of items) if (row.parent?.group === g) row.group = g;
+    target.group = g;
+  }
+  source.group = target.group;
+  source.group.folded = false;
 }
+function typeMark(t) {
+  const label = t.private ? 'Приватная вкладка' : 'Обычная вкладка';
+  return `<em class="typeMark ${t.private ? 'incog' : ''}" title="${label}" aria-label="${label}">${icon(t.private ? 'private' : 'globe', 11)}</em>`;
+}
+function audible(t) {
+  return t.playing && t.volume !== 0;
+}
+function soundMark(t) {
+  return audible(t)
+    ? '<strong class="eq" aria-label="Идёт звук" title="Идёт звук"><b></b><b></b><b></b><b></b></strong>'
+    : t.volume === 0
+      ? '<small class="silent" title="Звук выключен">×</small>'
+      : '';
+}
+function refreshTabList() {
+  railTabs();
+  if (!dragging?.ghost) $('#tabs').innerHTML = tabRows();
+}
+function tabRows() {
+  const children = new Map(),
+    folders = new Map(),
+    hiddenSound = new Map();
+  for (const t of tabs) {
+    if (t.parent) {
+      if (!children.has(t.parent)) children.set(t.parent, []);
+      children.get(t.parent).push(t);
+    } else if (t.group) {
+      if (!folders.has(t.group)) folders.set(t.group, []);
+      folders.get(t.group).push(t);
+    }
+    if (audible(t)) {
+      for (let p = t.parent; p; p = p.parent) if (p.folded) hiddenSound.set(p, t);
+      if (t.group?.folded) hiddenSound.set(t.group, t);
+    }
+  }
+  let selected = active;
+  for (let p = active?.parent; p; p = p.parent) if (p.folded) selected = p;
+  const render = (roots) => {
+    const queue = roots.map((t) => [t, 0]).reverse(),
+      html = [];
+    while (queue.length) {
+      const [t, depth] = queue.pop(),
+        kids = children.get(t) || [],
+        folded = !!t.folded;
+      const hidden = hiddenSound.get(t);
+      const mix = audible(t) ? t : hidden || t;
+      const fold = kids.length
+        ? `<button class="branchControl twist" aria-expanded="${!folded}" title="${folded ? 'Развернуть' : 'Свернуть'} ветку" data-act="branch:${t.id}">${icon('down', 13)}</button>`
+        : '';
+      const dissolve = kids.length
+        ? `<button class="branchControl release" data-act="dissolve:${t.id}" title="Распустить ветку" aria-label="Распустить ветку">${icon('detach', 15)}</button>`
+        : '';
+      html.push(`<div class="twig ${depth ? 'nested' : ''} ${t === selected ? 'selectedRow' : ''}" style="--level:${Math.min(depth, 4)}">
+      ${fold}<button class="tab ${t === active ? 'active' : ''}" data-item="${t.id}" data-act="tab:${t.id}" title="${esc(t.title)}"><div class="siteMark">${tabIcon(t)}${typeMark(t)}</div>
+      <span>${esc(t.title)}</span>${folded && kids.length ? '<small class="branchCount">' + kids.length + '</small>' : ''}
+      ${t.url || hidden ? `<i class="mixButton ${audible(mix) || mix.volume === 0 ? 'showSound' : ''}" data-act="media:${mix.id}" title="${hidden ? 'В ветке · ' + esc(mix.title) : 'Звук, видео и VPN'}">${soundMark(mix) || icon('sound', 14)}</i>` : ''}
+      </button>${dissolve}<button class="branchControl kill" title="Закрыть вкладку" aria-label="Закрыть вкладку" data-act="close:${t.id}">${icon('close', 13)}</button></div>`);
+      if (!folded) for (let i = kids.length - 1; i >= 0; i--) queue.push([kids[i], depth + 1]);
+    }
+    return html.join('');
+  };
+  return tabs
+    .map((t) => {
+      if (t.parent) return '';
+      const g = t.group;
+      if (!g) return render([t]);
+      const roots = folders.get(g);
+      if (!roots) return '';
+      folders.delete(g);
+      return `<section class="bundle" data-group="${g.id}"><div class="row"><button class="folder" data-act="fold:${g.id}">${icon('folder', 17)}<span class="ellipsis">${esc(g.name)}</span>${hiddenSound.has(g) ? soundMark(hiddenSound.get(g)) : ''}<small>${tabs.filter((x) => x.group === g).length}</small></button>${btn('rename:' + g.id, 'Управление папкой', 'edit')}</div><div class="children" ${g.folded ? 'hidden' : ''}>${render(roots)}</div></section>`;
+    })
+    .join('');
+}
+
 function bindDrag() {
   const box = $('#tabs');
   box.addEventListener('pointerdown', (e) => {
     const el = e.target.closest('[data-item]');
-    if (e.button !== 0 || !el || e.target.closest('i')) return;
+    if (e.button !== 0 || !el || e.target.closest('i,.branchControl')) return;
     dragging = { x: e.clientX, y: e.clientY, el, source: tabs.find((t) => t.id === +el.dataset.item) };
   });
   window.addEventListener('pointermove', (e) => {

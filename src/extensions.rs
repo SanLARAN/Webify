@@ -13,8 +13,19 @@ use windows::core::{HSTRING, Interface};
 use wry::{WebView, WebViewExtWindows};
 
 pub struct Package {
-    pub path: PathBuf,
+    path: PathBuf,
+    staged: Option<tempfile::TempDir>,
     pub info: Value,
+}
+impl Package {
+    // Cancelled downloads are removed on drop. WebView2 needs the directory after installation.
+    pub fn persist(self) -> PathBuf {
+        if let Some(dir) = self.staged {
+            dir.keep()
+        } else {
+            self.path
+        }
+    }
 }
 pub fn inspect(path: PathBuf) -> Result<Package> {
     let file = path.join("manifest.json");
@@ -50,11 +61,15 @@ pub fn inspect(path: PathBuf) -> Result<Package> {
     access.sort_unstable();
     access.dedup();
     Ok(Package {
+        staged: None,
         path,
         info: json!({"name":name,"version":version,"description":m["description"].as_str().unwrap_or(""),"access":access}),
     })
 }
 pub fn unpack(data: &[u8], base: &Path) -> Result<Package> {
+    extract(data, base, None)
+}
+pub fn extract(data: &[u8], base: &Path, chrome_key: Option<&str>) -> Result<Package> {
     ensure!(data.len() <= 16_000_000, "Максимум 16 МБ");
     let mut zip = zip::ZipArchive::new(Cursor::new(data))?;
     ensure!(zip.len() <= 2500, "Слишком много файлов");
@@ -71,7 +86,7 @@ pub fn unpack(data: &[u8], base: &Path) -> Result<Package> {
                 && !f.name().contains([':', '\\']),
             "Небезопасный путь ZIP"
         );
-        if f.is_dir() {
+        if f.is_dir() || (chrome_key.is_some() && relative.starts_with("_metadata")) {
             continue;
         }
         let path = temp.path().join(relative);
@@ -82,8 +97,22 @@ pub fn unpack(data: &[u8], base: &Path) -> Result<Package> {
             .checked_sub(n)
             .context("После распаковки больше 64 МБ")?;
     }
-    let pkg = inspect(temp.path().to_owned())?;
-    let _ = temp.keep();
+    if let Some(key) = chrome_key {
+        let file = temp.path().join("manifest.json");
+        ensure!(
+            file.metadata()?.len() < 1_000_000,
+            "Манифест слишком большой"
+        );
+        let mut manifest: Value = serde_json::from_slice(&fs::read(&file)?)?;
+        ensure!(
+            manifest.is_object() && (manifest["key"].is_null() || manifest["key"] == key),
+            "Ключ расширения не совпадает"
+        );
+        manifest["key"] = json!(key);
+        fs::write(file, serde_json::to_vec(&manifest)?)?;
+    }
+    let mut pkg = inspect(temp.path().to_owned())?;
+    pkg.staged = Some(temp);
     Ok(pkg)
 }
 pub fn catalog_query(term: &str, offset: u64) -> String {
