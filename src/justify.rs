@@ -33,6 +33,15 @@ pub fn find() -> Option<PathBuf> {
             })
         }
     }
+    let mut providers: Vec<PathBuf> = paths.iter().map(|dir| dir.join("Logify")).collect();
+    if let Some(dir) = dirs::data_local_dir() {
+        providers.push(dir.join("Programs/Logify"));
+    }
+    if let Some(app) = providers.into_iter().find(|p| {
+        p.join("Logify.exe").is_file() && p.join("resources/app/webify.js").is_file()
+    }) {
+        return Some(app);
+    }
     paths.into_iter().find(|p| {
         p.join("Justify.exe").is_file() && p.join("resources/app/main/logify.js").is_file()
     })
@@ -54,7 +63,7 @@ impl Drop for Link {
 fn read_line(socket: &mut BufReader<TcpStream>) -> Result<Value> {
     let mut s = String::new();
     socket.take(4096).read_line(&mut s)?;
-    ensure!(s.ends_with('\n'), "Нет ответа от Justify");
+    ensure!(s.ends_with('\n'), "Нет ответа от приложения входа");
     Ok(serde_json::from_str(&s)?)
 }
 fn handshake(socket: TcpStream, nonce: &str) -> Result<BufReader<TcpStream>> {
@@ -73,7 +82,7 @@ fn handshake(socket: TcpStream, nonce: &str) -> Result<BufReader<TcpStream>> {
     Ok(reader)
 }
 pub fn begin(proxy: Proxy, publish_only: bool) -> Result<Link> {
-    let dir = find().context("Установите обновление Justify с Logify")?;
+    let dir = find().context("Установите Logify или обновите Justify")?;
     let listener = TcpListener::bind(("127.0.0.1", 0))?;
     listener.set_nonblocking(true)?;
     let port = listener.local_addr()?.port();
@@ -94,11 +103,11 @@ pub fn begin(proxy: Proxy, publish_only: bool) -> Result<Link> {
     let mode = if publish_only { ":store" } else { "" };
     thread::spawn(move || {
         let run = || -> Result<()> {
-            let mut launcher = Command::new(dir.join("Justify.exe"))
+            let mut launcher = Command::new(dir.join(if dir.join("Logify.exe").is_file() { "Logify.exe" } else { "Justify.exe" }))
                 .current_dir(dir)
                 .arg(format!("--webify-link={port}:{nonce}{mode}"))
                 .spawn()
-                .context("Не удалось открыть Justify")?;
+                .context("Не удалось открыть приложение входа")?;
             thread::spawn(move || {
                 let _ = launcher.wait();
             });
@@ -109,7 +118,7 @@ pub fn begin(proxy: Proxy, publish_only: bool) -> Result<Link> {
                 }
                 ensure!(
                     Instant::now() < deadline,
-                    "Justify не ответил. Полностью перезапустите плеер после обновления"
+                    "Истекло время ожидания Logify"
                 );
                 match listener.accept() {
                     Ok((socket, _)) => {
@@ -127,15 +136,15 @@ pub fn begin(proxy: Proxy, publish_only: bool) -> Result<Link> {
             let _ = proxy.send_event(Msg::Waiting(nonce.clone(), input.get_ref().try_clone()?));
 
             let answer = read_line(&mut input)
-                .context("Justify не ответил вовремя. Повторите подтверждение")?;
+                .context("Logify не ответил вовремя. Повторите подтверждение")?;
             match answer["error"].as_str() {
-                Some("signed_out") => bail!("Сначала войдите в аккаунт в Justify, затем повторите"),
-                Some("denied") => bail!("Вход отменён в Justify"),
-                Some(_) => bail!("Justify не смог проверить аккаунт"),
+                Some("signed_out") => bail!("Сначала войдите в открывшемся окне, затем повторите"),
+                Some("denied") => bail!("Вход в Logify отменён"),
+                Some(_) => bail!("Logify не смог проверить аккаунт"),
                 None => {}
             }
             let event = if publish_only {
-                ensure!(answer["store"] == true, "Обновите модуль Justify");
+                ensure!(answer["store"] == true, "Обновите приложение входа");
                 json!({"event":"publisher"})
             } else {
                 let uid = uuid::Uuid::parse_str(answer["id"].as_str().context("Нет профиля")?)?;
@@ -152,11 +161,11 @@ pub fn begin(proxy: Proxy, publish_only: bool) -> Result<Link> {
                 let result = if reply["ok"] == true {
                     json!({"event":"published"})
                 } else if reply["error"] == "account" {
-                    json!({"error":"В Justify выбран другой аккаунт. Выберите профиль, связанный с Webify."})
+                    json!({"error":"В Logify выбран другой аккаунт. Выберите профиль, связанный с Webify."})
                 } else if reply["error"] == "denied" {
                     json!({"error":"Публикация отменена"})
                 } else {
-                    json!({"error":"Justify не смог отправить архив. Проверьте доступность магазина"})
+                    json!({"error":"Не удалось отправить архив. Проверьте доступность магазина"})
                 };
                 let _ = proxy.send_event(Msg::Grant(nonce.clone(), None, result));
             }
@@ -180,7 +189,7 @@ pub fn begin(proxy: Proxy, publish_only: bool) -> Result<Link> {
 pub fn publish(mut socket: TcpStream, body: &Value) -> Result<()> {
     let mut line = serde_json::to_vec(body)?;
     line.push(b'\n');
-    socket.write_all(&line).context("Justify недоступен")?;
+    socket.write_all(&line).context("Приложение входа недоступно")?;
     Ok(())
 }
 

@@ -117,11 +117,7 @@ impl AuthClient {
         let _ = self.call("/auth/v1/logout?scope=local", Some(json!({})), true);
         self.session = None;
     }
-    pub fn store(&mut self, query: &str, body: Option<Value>) -> Result<Value> {
-        ensure!(
-            query.starts_with('?') && !query.contains('#'),
-            "Некорректный запрос"
-        );
+    fn refresh(&mut self) -> Result<()> {
         if self
             .session
             .as_ref()
@@ -134,6 +130,30 @@ impl AuthClient {
             )?;
             self.accept(&r)?;
         }
+        Ok(())
+    }
+    pub fn portraits(&self, owners: &[&str]) -> Result<Value> {
+        ensure!((1..=20).contains(&owners.len()), "Список авторов");
+        self.call(
+            "/rest/v1/rpc/logify_avatars_get",
+            Some(json!({"p_owners":owners})),
+            false,
+        )
+    }
+    pub fn set_portrait(&mut self, owner: &str, photo: &str) -> Result<Value> {
+        self.refresh()?;
+        self.call(
+            "/rest/v1/rpc/logify_avatar_set",
+            Some(json!({"p_owner":owner,"p_photo":photo})),
+            true,
+        )
+    }
+    pub fn store(&mut self, query: &str, body: Option<Value>) -> Result<Value> {
+        ensure!(
+            query.starts_with('?') && !query.contains('#'),
+            "Некорректный запрос"
+        );
+        self.refresh()?;
         ensure!(
             body.is_none() || self.session.is_some(),
             "Нужен вход в Logify"

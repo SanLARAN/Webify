@@ -84,6 +84,8 @@ fn asset(path: &str) -> (&'static str, &'static [u8]) {
         "/ghost-mesh.css" => ("text/css", include_bytes!("../ui/ghost-mesh.css")),
         "/studio.css" => ("text/css", include_bytes!("../ui/studio.css")),
         "/activity.js" => ("text/javascript", include_bytes!("../ui/activity.js")),
+        "/packs.js" => ("text/javascript", include_bytes!("../ui/packs.js")),
+        "/packs.css" => ("text/css", include_bytes!("../ui/packs.css")),
         "/activity.css" => ("text/css", include_bytes!("../ui/activity.css")),
         "/app.js" => ("text/javascript", include_bytes!("../ui/app.js")),
         _ => ("text/plain", b""),
@@ -104,6 +106,7 @@ struct App {
     chrome: bool,
     link: Option<justify::Link>,
     remembered: Option<Value>,
+    password_owner: Option<String>,
     pages: HashMap<u64, WebView>,
     window: Window,
     proxy: Proxy,
@@ -139,6 +142,7 @@ impl App {
             chrome: false,
             link: None,
             remembered: None,
+            password_owner: None,
             window,
             proxy,
             pages: HashMap::new(),
@@ -320,6 +324,15 @@ impl App {
                         json!({"event":"weather","token":v["token"],"data":weather::current(&v,port).ok()})
                     }
                     "downloadPins" => pins::download(&v, port)?,
+                    "portraits" => {
+                        let mut client = logify::AuthClient::default();
+                        client.set_proxy(port);
+                        let ids: Vec<_> = v["owners"].as_array().context("Нет авторов")?.iter()
+                            .filter_map(Value::as_str).filter(|id| uuid::Uuid::parse_str(id).is_ok()).take(20).collect();
+                        let result = client.portraits(&ids);
+                        json!({"event":"portraits","request":v["request"],"scope":v["scope"],
+                            "failed":result.is_err(),"list":result.unwrap_or_default()})
+                    }
                     "checkVersion" => match update::check() {
                         Ok(mut result) => {
                             result["manual"] = v["manual"].clone();
@@ -392,6 +405,13 @@ impl App {
                         match op {
                             "login" => {
                                 json!({"event":"account","user":client.login(text(&v,"login"),text(&v,"password"))?})
+                            }
+                            "setPortrait" => {
+                                let owner = text(&v,"owner");
+                                let photo = text(&v,"photo");
+                                let result = client.set_portrait(owner, photo);
+                                json!({"event":"portraitSaved","owner":owner,"request":v["request"],
+                                    "failed":result.is_err(),"revision":result.ok()})
                             }
                             "logout" => {
                                 client.logout();
@@ -469,6 +489,31 @@ impl App {
             }
             "session" => (),
             "card" if self.fullscreen.is_some() => (),
+            "sharedProfile" => {
+                let owner = self.remembered.as_ref().map(|u|text(u,"id")).or(self.password_owner.as_deref());
+                if let Some(owner) = owner {
+                    let data = profile::appearance(owner);
+                    self.emit(json!({"event":"sharedProfile","owner":owner,"data":data}));
+                }
+            }
+            "editLogify" => {
+                let dir = justify::find().context("Установите Logify")?;
+                let exe = dir.join("Logify.exe");
+                ensure!(exe.is_file(), "Установите приложение Logify");
+                let mut child = std::process::Command::new(exe).current_dir(dir).spawn()?;
+                std::thread::spawn(move || { let _ = child.wait(); });
+            }
+            "logifyPhoto" | "setPortrait" => {
+                let owner = text(&v,"owner");
+                let password_login = self.password_owner.as_deref() == Some(owner);
+                let linked = self.remembered.as_ref().is_some_and(|u|text(u,"id")==owner);
+                ensure!(password_login || (op=="logifyPhoto" && linked), "Выберите фото в Logify");
+                if op == "setPortrait" {
+                    self.worker(v);
+                } else {
+                    profile::save_photo(&self.root, owner, text(&v, "photo"))?;
+                }
+            }
             "justify" => {
                 ensure!(self.remembered.is_none(), "Профиль уже сохранён");
                 self.link = Some(justify::begin(self.proxy.clone(), false)?);
@@ -489,7 +534,7 @@ impl App {
                 self.emit(json!({"event":"account","user":null}));
             }
             "login" if self.link.is_some() || self.remembered.is_some() => {
-                bail!("Сначала завершите вход через Justify")
+                bail!("Сначала завершите вход через Logify")
             }
             "tabPower" if id != 0 && id != CHROME => {
                 let token = v["token"].as_u64().unwrap_or_default();
@@ -504,7 +549,7 @@ impl App {
                     self.emit(json!({"event":"removedTransfer","key":key,"all":cmd=="clear"}));
                 }
             }
-            "askYste" => self.chat.ask(&self.root, &self.proxy, &v),
+            "askYste" | "packTabs" => self.chat.ask(&self.root, &self.proxy, &v),
             "stopYste" => self.chat.stop(),
             "ready" => {
                 let prefs = fs::read(file)
@@ -861,7 +906,12 @@ fn run() -> Result<()> {
                 Msg::Ui(v) if v["event"]=="pins"=>{
                     if !app.covered && v["id"]==app.active && app.pages.get(&app.active).and_then(|p|p.url().ok()).is_some_and(|s|pins::supported(&s)) {app.emit(v)}
                 }
-                Msg::Ui(v) => app.emit(v),
+                Msg::Ui(v) => {
+                    if v["event"] == "account" {
+                        app.password_owner = v["user"]["id"].as_str().map(str::to_owned);
+                    }
+                    app.emit(v)
+                },
                 Msg::Servers(list) => {
                     app.servers = list;
                     let names = app.servers.iter().map(|s| &s.0).collect::<Vec<_>>();

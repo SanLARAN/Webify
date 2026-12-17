@@ -22,7 +22,19 @@ fn snapshot(rows: &Value) -> Result<Value> {
                 .chars()
                 .take(36)
                 .collect::<String>();
-            json!({"id": id, "name": name, "folded": row["folded"] == true})
+            let mut group = json!({"id": id, "name": name, "folded": row["folded"] == true});
+            if let Some(key) = row["badge"]
+                .as_str()
+                .filter(|s| s.len() <= 16 && s.bytes().all(|c| c.is_ascii_lowercase()))
+            {
+                group["badge"] = json!(key);
+            }
+            if let Some(color) = row["color"].as_str().filter(|s| {
+                s.len() == 7 && s.starts_with('#') && s[1..].bytes().all(|c| c.is_ascii_hexdigit())
+            }) {
+                group["color"] = json!(color);
+            }
+            group
         });
         let mut saved = json!({"url":url,"active":row["active"]==true,"group":group});
         if let Some(tab) = row["tab"].as_u64() {
@@ -97,6 +109,11 @@ fn restores_public_tabs_only() -> Result<()> {
     let saved = load(root)?;
     assert_eq!(saved[0]["collapsed"], true);
     assert_eq!(saved[1]["parent"], saved[0]["tab"]);
+    let rows = json!([{"url":"https://example.net","private":false,"folder":8,"badge":"cat","color":"#ff9b32"}]);
+    save(root, &rows)?;
+    let restored = load(root)?;
+    assert_eq!(restored[0]["group"]["badge"], "cat");
+    assert_eq!(restored[0]["group"]["color"], "#ff9b32");
     save(root, &json!([]))?;
     assert!(!root.join("tabs.dat").exists());
     Ok(())

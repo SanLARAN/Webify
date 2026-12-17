@@ -81,9 +81,9 @@ function account() {
  <label>Пароль<span>${icon('private', 16)}<input type="password" name="password" placeholder="Ваш пароль" autocomplete="off" maxlength="200" required></span></label>
  <button class="enter">Войти</button></form>
  <small>Вход по паролю действует до закрытия Webify</small>
- ${hasJustify ? `<div class="divider">или</div><button class="via" data-act="justify"><svg width="20" height="20" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M4 8v4M10 3v14M16 6v8"/></svg>Войти через Justify</button><small>Вход сохранится до выхода из аккаунта</small>` : ''}`;
+ ${hasJustify ? `<div class="divider">или</div><button class="via" data-act="justify"><svg width="20" height="20" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M4 8v4M10 3v14M16 6v8"/></svg>Войти через Logify</button><small>Вход сохранится до выхода из аккаунта</small>` : ''}`;
   const profile = user
-    ? `<h3>${esc(user.name)}</h3><p>${user.linked ? 'Вход через Justify сохранён на этом компьютере.' : 'Вход по паролю до закрытия Webify.'}</p>${action('store', 'Webify Store', 'enter')}${action('logout', 'Выйти из Webify', 'via')}`
+    ? `<h3>${esc(user.name)}</h3><p>${user.linked ? 'Вход через Logify сохранён на этом компьютере.' : 'Вход по паролю до закрытия Webify.'}</p>${action('store', 'Webify Store', 'enter')}${action('logout', 'Выйти из Webify', 'via')}`
     : fields;
   dialog(
     'account',

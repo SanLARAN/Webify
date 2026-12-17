@@ -111,6 +111,12 @@ dialog.market[open] {
 .store article .btn {
   margin-left: auto;
 }
+.store .stamp .storePortrait {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
 .store .stamp {
   width: 50px;
   height: 50px;

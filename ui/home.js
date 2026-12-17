@@ -13,6 +13,8 @@ function saveTabs() {
       active: t === active,
       folder: t.group?.id,
       name: t.group?.name,
+      badge: t.group?.badge,
+      color: t.group?.color,
       folded: !!t.group?.folded,
     }));
   const key = JSON.stringify(rows);
@@ -79,7 +81,7 @@ function answerResume(yes) {
     };
     const g = item.group;
     if (g) {
-      if (!groups.has(g.id)) groups.set(g.id, { id: ++folderNumber, name: g.name, folded: g.folded });
+      if (!groups.has(g.id)) groups.set(g.id, { id: ++folderNumber, name: g.name, folded: g.folded, badge: g.badge, color: g.color });
       row.group = groups.get(g.id);
     }
     const parent = parents.get(item.parent);

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'"
+      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; media-src data:; form-action 'none'; base-uri 'none'"
     />
     <title>Webify</title>
     <link rel="stylesheet" href="style.css" />
@@ -16,6 +16,7 @@
     <link rel="stylesheet" href="island.css" />
     <link rel="stylesheet" href="home.css" />
     <link rel="stylesheet" href="activity.css" />
+    <link rel="stylesheet" href="packs.css" />
   </head>
   <body>
     <button id="edgeTrigger" aria-label="Показать боковую панель"></button>
@@ -35,7 +36,7 @@
       <button id="identity" data-act="account"></button>
       <div class="group" id="library"></div>
       <div class="group">
-        <div class="label">Вкладки <span id="count"></span></div>
+        <div class="label packLabel">Вкладки <span id="count"></span><button data-act="packs" title="Собрать вкладки по темам с Yste" aria-label="Умные паки"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 3Q11 12 20 13Q11 14 10 23Q9 14 0 13Q9 12 10 3M19 0Q19 5 24 5Q19 5 19 10Q18 5 14 5Q18 5 19 0"/></svg>Паки</button></div>
         <div id="tabs"></div>
         <div id="addTab"></div>
       </div>
@@ -129,6 +130,7 @@
     <script src="home.js"></script>
     <script src="studio.js"></script>
     <script src="activity.js"></script>
+    <script src="packs.js"></script>
     <script src="app.js"></script>
     <script defer src="mascot.js"></script>
   </body>

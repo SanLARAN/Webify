@@ -196,34 +196,91 @@ function paneHover(t, enter) {
 function profileKey() {
   return 'webify:profile:' + (user?.id || user?.name || 'guest');
 }
+let sharedProfile = null, publicProfile = null, portraitRequest = 0, pendingPortrait = null;
+function localAppearance() {
+  try { return JSON.parse(localStorage.getItem(profileKey())) || {}; } catch { return {}; }
+}
 function appearance() {
-  try {
-    return JSON.parse(localStorage.getItem(profileKey())) || {};
-  } catch {
-    return {};
+  const local = localAppearance();
+  if (!user?.id) return local;
+  if (sharedProfile?.name && user.linked) local.alias = sharedProfile.name;
+  if (publicProfile) {
+    // When the revision matches we can keep showing the original local animation.
+    local.photo = sharedProfile?.revision === publicProfile.revision && sharedProfile.photo
+      ? sharedProfile.photo : publicProfile.photo;
+  } else if (sharedProfile?.revision && sharedProfile.revision===local.revision || sharedProfile?.photo && !local.revision)
+    local.photo = sharedProfile.photo;
+  return local;
+}
+function fetchPortrait(reset = false) {
+  if (reset) {
+    sharedProfile = publicProfile = pendingPortrait = null;
+    portraitRequest++;
   }
+  if (!native || !user?.id || pendingPortrait) return;
+  post('sharedProfile');
+  post('portraits', {scope:'self',owners:[user.id],request:++portraitRequest});
+}
+window.addEventListener('focus', () => fetchPortrait());
+function repaintPortrait() {
+  toolbar();
+  for (const el of panel.querySelectorAll('.profilePicture')) el.innerHTML = portrait();
+  if (which === 'account') account();
+}
+function receivePortraits(m) {
+  if (m.scope === 'store') {
+    if (m.request !== catalogRequest || m.failed) return;
+    for (const row of catalog) row.portrait = m.list.find(x => x.owner === row.author)?.photo;
+    if (which === 'store' && marketTab === 'home') paintMarket();
+    return;
+  }
+  if (!user?.id || m.request !== portraitRequest || m.failed) return;
+  const remote = m.list.find(p => p.owner === user.id);
+  if (!remote || remote.revision === publicProfile?.revision) return;
+  publicProfile = remote;
+  try { localStorage.setItem(profileKey(),JSON.stringify({...localAppearance(),photo:remote.photo,revision:remote.revision})); } catch {}
+  repaintPortrait();
+}
+function publishPortrait(photo) {
+  if (!user?.id) return customize({photo});
+  if (user.linked) return post('editLogify');
+  if (pendingPortrait) return note('Фото уже сохраняется');
+  pendingPortrait = {owner:user.id,photo,request:++portraitRequest};
+  post('setPortrait',pendingPortrait);
+  note('Сохраняем аватар…');
+}
+function portraitSaved(m) {
+  if (!pendingPortrait || m.owner !== user?.id || m.request !== pendingPortrait.request) return;
+  const {photo} = pendingPortrait;
+  pendingPortrait = null;
+  if (m.failed || !m.revision) return note('Аватар не обновлён. Проверьте соединение и повторите.');
+  publicProfile = {photo,revision:m.revision};
+  post('logifyPhoto',{owner:user.id,photo});
+  customize(publicProfile);
+  note(photo ? 'Аватар виден всем' : 'Аватар удалён');
 }
 function portrait() {
   const p = appearance();
-  if (/^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(p.photo || '')) return `<img alt="" src="${p.photo}">`;
+  if (/^data:video\/mp4;base64,[a-zA-Z0-9+/=]+$/.test(p.photo || '')) return `<video muted autoplay loop playsinline src="${p.photo}"></video>`;
+  if (/^data:image\/(?:jpeg|gif);base64,[a-zA-Z0-9+/=]+$/.test(p.photo || '')) return `<img alt="" src="${p.photo}">`;
   return p.alias || user?.name ? esc((p.alias || user.name).slice(0, 1).toUpperCase()) : icon('user', 21);
 }
 const washes = ['#beb7ff', '#8fdbc6', '#ffb985', '#eb9eba', '#b5cbe6'];
 function profileCard() {
   const p = appearance();
-  return `<section class="profileCover" style="--wash:${washes[p.tint] || washes[0]}"><button class="profilePicture" data-act="avatar" title="Выбрать фото">${portrait()}</button><div><b>${esc(p.alias || user?.name || 'Гость')}</b><small>${user ? 'Logify · ' + esc(user.name) : 'Локальный профиль'}</small></div>${action('editProfile', 'Оформление')}</section>`;
+  return `<section class="profileCover" style="--wash:${washes[p.tint] || washes[0]}"><button class="profilePicture" data-act="avatar" title="Выбрать фото">${portrait()}</button><div><b>${esc(p.alias || user?.name || 'Гость')}</b><small>${user ? 'Logify · ' + esc(user.name) : 'Локальный профиль'}</small></div>${action('editProfile', user?.linked ? 'Изменить в Logify' : 'Оформление')}</section>`;
 }
 function editProfile() {
   const p = appearance();
   dialog(
     'editProfile',
     'Мой профиль',
-    `<form id="personal">${profileCard()}<label>Имя в Webify<input class="field" name="alias" maxlength="36" placeholder="${esc(user?.name || 'Гость')}" value="${esc(p.alias)}"></label><p>Цвет обложки</p><div class="row">${washes.map((c, i) => `<button type="button" class="swatch" style="background:${c}" data-act="wash:${i}">${(p.tint || 0) === i ? icon('check') : ''}</button>`).join('')}</div><small>Оформление хранится на этом устройстве.</small><button class="btn primary full">Готово</button>${action('resetPhoto', 'Убрать фото', 'full')}</form>`,
+    `<form id="personal">${profileCard()}<label>Имя в Webify<input class="field" name="alias" maxlength="36" placeholder="${esc(user?.name || 'Гость')}" value="${esc(p.alias)}"></label><p>Цвет обложки</p><div class="row">${washes.map((c, i) => `<button type="button" class="swatch" style="background:${c}" data-act="wash:${i}">${(p.tint || 0) === i ? icon('check') : ''}</button>`).join('')}</div><small>${user?.id ? 'Новое фото будет видно всем в Webify Store и Justify. Имя и цвет остаются на устройстве.' : 'Гостевой профиль хранится на этом устройстве.'}</small>${user?.id && p.photo?.startsWith('data:image/jpeg;') && !publicProfile && !p.revision ? action('sharePhoto','Показать текущее фото всем','full') : ''}<button class="btn primary full">Готово</button>${action('resetPhoto', 'Убрать фото', 'full')}</form>`,
   );
 }
 function customize(diff) {
   try {
-    localStorage.setItem(profileKey(), JSON.stringify({ ...appearance(), ...diff }));
+    localStorage.setItem(profileKey(), JSON.stringify({ ...localAppearance(), ...diff }));
     toolbar();
     if (which === 'editProfile') {
       const alias = $('#personal input').value;
@@ -255,7 +312,7 @@ async function setAvatar(file) {
       220,
     );
     img.close();
-    if (key === profileKey()) customize({ photo: c.toDataURL('image/jpeg', 0.88) });
+    if (key === profileKey()) publishPortrait(c.toDataURL('image/jpeg', 0.88));
   } catch {
     note('Не удалось прочитать изображение');
   }

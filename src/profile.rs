@@ -134,3 +134,63 @@ fn restart_and_logout_in_another_process() -> Result<()> {
     assert!(load(dir.path())?.is_none());
     Ok(())
 }
+
+pub fn save_photo(root: &Path, owner: &str, data: &str) -> Result<()> {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    let id = uuid::Uuid::parse_str(owner)?;
+    let dir = root.join("LogifyPhotos");
+    let path = dir.join(format!("{id}.jpg"));
+    if data.is_empty() {
+        if path.try_exists()? {
+            fs::remove_file(path)?;
+        }
+        return Ok(());
+    }
+    ensure!(data.len() < 350_000, "Фото слишком большое");
+    let bytes = STANDARD.decode(
+        data.strip_prefix("data:image/jpeg;base64,")
+            .context("JPEG")?,
+    )?;
+    ensure!(
+        bytes.starts_with(&[255, 216, 255]) && bytes.ends_with(&[255, 217]),
+        "JPEG"
+    );
+    fs::create_dir_all(&dir)?;
+    let mut tmp = tempfile::NamedTempFile::new_in(&dir)?;
+    tmp.write_all(&bytes)?;
+    tmp.persist(path)?;
+    Ok(())
+}
+
+#[test]
+fn photo_is_scoped_to_account() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let id = uuid::Uuid::new_v4().to_string();
+    let path = dir.path().join("LogifyPhotos").join(format!("{id}.jpg"));
+    save_photo(dir.path(), &id, "data:image/jpeg;base64,/9j/2Q==")?;
+    assert!(path.exists());
+    assert!(save_photo(dir.path(), "../other", "").is_err());
+    save_photo(dir.path(), &id, "")?;
+    assert!(!path.exists());
+    Ok(())
+}
+
+pub fn appearance(owner: &str) -> Option<Value> {
+    let uid = uuid::Uuid::parse_str(owner).ok()?;
+    let file = dirs::data_local_dir()?
+        .join("Logify")
+        .join(format!("{uid}.json"));
+    let meta = fs::symlink_metadata(&file).ok()?;
+    if !meta.is_file() || meta.len() > 12 * 1024 * 1024 {
+        return None;
+    }
+    let data: Value = serde_json::from_slice(&fs::read(file).ok()?).ok()?;
+    let name = data["name"]
+        .as_str()
+        .unwrap_or("")
+        .chars()
+        .take(40)
+        .collect::<String>();
+    let photo = data["photo"].as_str().unwrap_or("");
+    Some(json!({"name":name,"photo":photo,"revision":data["revision"]}))
+}

@@ -390,6 +390,7 @@ function go(s) {
   post('open', { id: active.id, url, private: active.private, temporary: active.temporary, otp: prefs.otp });
 }
 function hide() {
+  if (which === 'packs') cancelPacks();
   restoreYste();
   returningToSetup = false;
   pinBatch = [];
@@ -406,6 +407,7 @@ function hide() {
   }
 }
 function dialog(name, title, content, cls = '') {
+  if (which === 'packs' && name !== 'packs') cancelPacks();
   closeChat();
   if (prefs.autoSidebar && sideOpen) revealSidebar(false);
   restoreYste();
@@ -586,6 +588,24 @@ function act(raw) {
     i = Number(arg),
     t = tabs.find((x) => x.id === i);
   switch (a) {
+    case 'packs':
+      return startPacks();
+    case 'privatePacks':
+      return startPacks(true);
+    case 'manualPack':
+      return manualPack();
+    case 'applyPacks':
+      return applyPacks();
+    case 'undoPacks':
+      return undoPacks();
+    case 'packStyle':
+      return editPackStyle(i);
+    case 'pickBadge':
+      return pickPackStyle({ badge: arg });
+    case 'pickTint':
+      return pickPackStyle({ color: arg });
+    case 'acceptBadge':
+      return acceptBadge();
     case 'downloads':
       return downloadsPanel();
     case 'yste':
@@ -713,16 +733,21 @@ function act(raw) {
       if (duo) choosePane(duo.right);
       break;
     case 'editProfile':
-      editProfile();
+      if (user?.linked) post('editLogify');
+      else editProfile();
       break;
     case 'avatar':
+      if (user?.linked) { post('editLogify'); break; }
+      if (user && which !== 'editProfile') return editProfile();
       chooseFile('image/jpeg,image/png,image/webp', setAvatar);
       break;
     case 'wash':
       customize({ tint: i });
       break;
+    case 'sharePhoto':
+      return publishPortrait(appearance().photo);
     case 'resetPhoto':
-      customize({ photo: null });
+      publishPortrait('');
       break;
     case 'mute':
       toggleTabMute(t);
@@ -1118,8 +1143,8 @@ function act(raw) {
       if (user.linked && !playerOnline) {
         dialog(
           'link',
-          'Подключение к Justify',
-          '<p>Для отправки архива плеер должен быть открыт. Подтвердите публикацию после выбора файла.</p>' +
+          'Подключение к Logify',
+          '<p>Для отправки архива откройте приложение входа. Подтвердите публикацию после выбора файла.</p>' +
             action('hide', 'Отменить', 'full'),
         );
         post('publisher');
@@ -1128,7 +1153,7 @@ function act(raw) {
       dialog(
         'submit',
         'Отправить на проверку',
-        `<p>Автор · <b>${esc(user.name)}</b></p><p>${user.linked ? 'Отправку отдельно подтвердит Justify через подключение плеера. ' : ''}Выберите ZIP до 2 МБ с manifest.json в корне. Убедитесь, что в архиве нет личных данных. После проверки архив и ваш идентификатор автора будут доступны всем.</p>${action('publish', 'Выбрать и отправить ZIP', 'primary full')}`,
+        `<p>Автор · <b>${esc(user.name)}</b></p><p>${user.linked ? 'Подтвердите отправку в приложении входа. ' : ''}Выберите ZIP до 2 МБ с manifest.json в корне. Убедитесь, что в архиве нет личных данных. После проверки архив и ваш идентификатор автора будут доступны всем.</p>${action('publish', 'Выбрать и отправить ZIP', 'primary full')}`,
       );
       break;
     case 'builtin':
@@ -1185,7 +1210,7 @@ document.addEventListener('submit', (e) => {
   e.preventDefault();
   const f = e.target,
     d = Object.fromEntries(new FormData(f));
-  switch (f.id) {
+  switch (f.getAttribute('id')) {
     case 'askYste':
       return askYste(d.prompt);
     case 'personal':
@@ -1200,7 +1225,8 @@ document.addEventListener('submit', (e) => {
       break;
     case 'group': {
       const g = tabs.find((x) => x.group?.id === Number(d.id))?.group;
-      if (g && d.title.trim()) g.name = d.title.trim();
+      if (!g || !d.title.trim()) return note('Введите название пака');
+      Object.assign(g, { name: d.title.trim(), ...badgeStyle });
       hide();
       toolbar();
       break;
@@ -1278,14 +1304,14 @@ window.receive = (m) => {
     if ($('.notice')) $('.notice').textContent = '';
   }
   if (m.event === 'sentToJustify' && which === 'submit') {
-    note('Подтвердите отправку в Justify');
+    note('Подтвердите отправку в приложении входа');
     return;
   }
   if (m.event === 'waiting') {
     dialog(
       'link',
       'Подтвердите вход',
-      '<p>Сравните этот код с кодом в окне Justify и разрешите вход в плеере.</p><div class="pairCode">' +
+      '<p>Сравните код с открывшимся окном и подтвердите вход.</p><div class="pairCode">' +
         esc(m.code) +
         '</div><p>Webify получит только имя и идентификатор аккаунта. Вход сохранится до выхода из Webify. Сверьте код в течение 90 секунд.</p>' +
         action('hide', 'Отменить', 'full'),
@@ -1311,6 +1337,8 @@ window.receive = (m) => {
   }
   let t = tabs.find((t) => t.id === m.id);
   switch (m.event) {
+    case 'packResult':
+      return packResult(m);
     case 'reply':
       return ysteReply(m);
     case 'transfer':
@@ -1450,6 +1478,19 @@ window.receive = (m) => {
     case 'revealed':
       if (which === 'vault') revealEntry(m);
       break;
+    case 'portraits':
+      return receivePortraits(m);
+    case 'portraitSaved':
+      return portraitSaved(m);
+    case 'sharedProfile':
+      if (user?.id && user.id === m.owner) {
+        sharedProfile = m.data;
+        const old = localAppearance();
+        if (user.linked && !m.data && !old.revision && old.photo?.startsWith('data:image/jpeg;'))
+          post('logifyPhoto',{owner:user.id,photo:old.photo});
+        repaintPortrait();
+      }
+      break;
     case 'publisher':
       playerOnline = true;
       if (which === 'link') act('submit');
@@ -1458,12 +1499,13 @@ window.receive = (m) => {
       playerOnline = false;
       if (which === 'submit') {
         account();
-        note('Плеер закрыт. Профиль Webify сохранён.');
+        note('Подключение закрыто. Профиль Webify сохранён.');
       }
       break;
     case 'init':
       hasJustify = !!m.justify;
       user = m.user || null;
+      fetchPortrait(true);
       if (m.damaged) note('Не удалось открыть сохранённый профиль. Войдите заново.');
       prefs = { ...defaults, ...m.prefs };
       if (![5,15,30,60].includes(prefs.sleepMinutes)) prefs.sleepMinutes=15;
@@ -1614,6 +1656,7 @@ window.receive = (m) => {
       break;
     case 'account':
       user = m.user;
+      fetchPortrait(true);
       playerOnline = !!user?.linked;
       toolbar();
       account();
@@ -1659,6 +1702,7 @@ window.receive = (m) => {
     case 'catalog':
       if (m.request !== catalogRequest) break;
       catalog = m.list;
+        if (catalog.length) post('portraits',{scope:'store',owners:[...new Set(catalog.map(x=>x.author).filter(Boolean))],request:catalogRequest});
       offset = m.offset;
       catalogMessage = m.problem || '';
       catalogLoading = false;
@@ -1698,6 +1742,7 @@ $('#photo').onchange = (e) => {
   e.target.value = '';
 };
 panel.addEventListener('input', (e) => {
+  if (e.target.id === 'customPack') return pickPackStyle({ color: e.target.value });
   if (e.target.id === 'shade') {
     prefs.shade = Number(e.target.value);
     customBackground();

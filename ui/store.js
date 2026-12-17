@@ -57,7 +57,8 @@ function paintMarket() {
     .join('');
   const showRemote = ['Все', 'Сообщество'].includes(marketCategory);
   const remote = catalog
-    .map((x, i) => marketRow('', x.name + ' · ' + x.version, x.description, 'download:' + i, 'Загрузить'))
+    .map((x, i) => marketRow(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(x.portrait || '')
+      ? `<img class="storePortrait" alt="Аватар автора" src="${x.portrait}">` : '', x.name + ' · ' + x.version, x.description, 'download:' + i, 'Загрузить'))
     .join('');
   const state = catalogLoading
     ? 'Загружаем каталог…'

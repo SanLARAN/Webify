@@ -194,7 +194,7 @@ function tabRows() {
       const roots = folders.get(g);
       if (!roots) return '';
       folders.delete(g);
-      return `<section class="bundle" data-group="${g.id}"><div class="row"><button class="folder" data-act="fold:${g.id}">${icon('folder', 17)}<span class="ellipsis">${esc(g.name)}</span><small>${tabs.filter((x) => x.group === g).length}</small></button>${hiddenSound.has(g) ? soundMark(hiddenSound.get(g)) : ''}${btn('rename:' + g.id, 'Управление папкой', 'edit')}</div><div class="children" ${g.folded ? 'hidden' : ''}>${render(roots)}</div></section>`;
+      return `<section class="bundle" data-group="${g.id}"><div class="row"><button class="folder" data-act="fold:${g.id}">${g.badge ? packBadge(g) : icon('folder', 17)}<span class="ellipsis">${esc(g.name)}</span><small>${tabs.filter((x) => x.group === g).length}</small></button>${hiddenSound.has(g) ? soundMark(hiddenSound.get(g)) : ''}${btn('rename:' + g.id, 'Оформление пака', 'edit')}</div><div class="children" ${g.folded ? 'hidden' : ''}>${render(roots)}</div></section>`;
     })
     .join('');
 }
@@ -248,14 +248,4 @@ function bindDrag() {
   window.addEventListener('pointerup', finish);
   window.addEventListener('pointercancel', finish);
   window.addEventListener('blur', finish);
-}
-function manageGroup(g) {
-  dialog(
-    'group',
-    'Папка вкладок',
-    `<form id="group"><input type="hidden" name="id" value="${g.id}"><input class="field" autofocus required name="title" maxlength="36" value="${esc(g.name)}"><button class="btn primary full">Переименовать</button></form><div class="box">${tabs
-      .filter((t) => t.group === g)
-      .map((t) => line('extract:' + t.id, esc(t.title), 'forward', 'Вынести'))
-      .join('')}</div>${action('ungroup:' + g.id, 'Разобрать папку', 'full')}`,
-  );
 }

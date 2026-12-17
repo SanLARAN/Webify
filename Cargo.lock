@@ -3023,7 +3023,7 @@ dependencies = [
 
 [[package]]
 name = "webify"
-version = "0.9.9"
+version = "0.9.10"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
